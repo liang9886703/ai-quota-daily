@@ -43,6 +43,24 @@ class WidgetTest(unittest.TestCase):
         self.assertTrue(web['current'])
         self.assertEqual(web['short']['left'], 93)
 
+    def test_weekly_reset_order_uses_full_timestamps_and_ignores_short_windows(self):
+        self.results['codex']['windows'][0]['reset_at'] = '2027-01-01T00:00:00+08:00'
+        self.results['codex']['windows'][1]['reset_at'] = '2026-12-18T08:00:00+08:00'
+        self.results['grok']['windows'][0]['reset_at'] = '2026-12-31T15:59:45Z'
+        self.results['gemini_web']['windows'][1]['reset_at'] = '2026-12-31T23:59:10+08:00'
+        self.results['antigravity']['windows'][0]['reset_at'] = '2026-12-18T07:00:00+08:00'
+        cards = snapshot(self.report)['cards']
+        self.assertEqual([c['id'] for c in cards], ['web', 'grok', 'codex', 'claude', 'gemini'])
+        self.assertEqual(cards[2]['short']['left'], 100)
+
+    def test_tied_resets_keep_order_and_stale_values_sort_last(self):
+        self.results['codex'].update(stale=True)
+        self.results['codex']['windows'][0]['reset_at'] = '2026-12-19T00:00:00Z'
+        self.results['grok']['windows'][0]['reset_at'] = '2026-12-20T00:00:00Z'
+        self.results['gemini_web']['windows'][1]['reset_at'] = '2026-12-20T08:00:00+08:00'
+        self.assertEqual([c['id'] for c in snapshot(self.report)['cards']],
+                         ['grok', 'web', 'codex', 'claude', 'gemini'])
+
     def test_stale_and_failed_readings_are_not_live(self):
         self.results['codex'].update(stale=True, collected_at='2026-12-17T06:30:00+08:00')
         del self.results['grok']

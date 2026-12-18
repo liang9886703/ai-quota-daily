@@ -11,7 +11,7 @@ from pathlib import Path
 
 BEIJING = timezone(timedelta(hours=8))
 MARKER = '__QUOTA_SNAPSHOT__'
-# Fixed identities keep missing windows in their usual positions.
+# Stable fallback order for equal or unknown weekly reset times.
 CARDS = (
     ('codex', 'codex', 'Codex', '官方 CLI'),
     ('antigravity', 'claude', 'Claude/GPT', 'Antigravity'),
@@ -56,6 +56,7 @@ def snapshot(report):
     if day != started.date():
         raise ValueError('快照日期与北京时间不一致')
     cards = []
+    weekly_resets = {}
     for key, ident, name, provider in CARDS:
         service = report['results'].get(key, {})
         if key == 'codex' and service.get('source') != 'codex_cli':
@@ -85,6 +86,8 @@ def snapshot(report):
             if card[slot] is not None:
                 raise ValueError(f'{name} 的额度窗口重复')
             card[slot] = reading(window, service.get('percent_kind'))
+            if slot == 'week' and not stale and window.get('reset_at'):
+                weekly_resets[ident] = local_time(window['reset_at']).timestamp()
         if stale:
             # Never show earlier values as current quota. Preserve provenance only.
             card['status'] = '历史' if stamp and (card['week'] or card['short']) else '不可用'
@@ -92,6 +95,7 @@ def snapshot(report):
         elif not card['week'] and not card['short']:
             card['status'] = '未提供'
         cards.append(card)
+    cards.sort(key=lambda card: weekly_resets.get(card['id'], float('inf')))
     return {'date': day.isoformat(), 'started': started.isoformat(), 'cards': cards}
 
 
