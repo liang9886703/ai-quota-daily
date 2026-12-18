@@ -24,6 +24,26 @@ description: Install, maintain or troubleshoot the independent macOS QuotaCheck 
 - 顶层 `status` 为 `complete`、`partial` 或 `unavailable`，按最近成功的服务数区分四项、部分、零项。每项成功表示至少一个窗口可读。服务 `status=ok` 且 `stale=false` 方可作为本次有效读数。失败时优先保留当天成功值，首次查询失败时可沿用前一日的成功值。此时 `stale=true`，引用必须注明原采集时间。无可用历史时 `windows=[]`。
 - 顶层 `collection` 区分 `manual` 与 `scheduled`。单独补采沿用该批次类型，`last_run=repair`。当天同名文件更新，引用时附该文件链接。采集器仅写 `tasks`，晨报自行决定如何展示。
 
+## 从额度快照生成 HTML 组件
+
+数据端每天仍只向 Drive 的 `tasks` 写入 `quotacheck-YYYY-MM-DD.json`。仓库只维护一份[基础模板](../ai-morning-digest/templates/quota-widget.html)，不按日期复制到 Drive。组装日报时可调用[本地入口](scripts/render_quota.py)，无需启动采集器、登录账号、联网或调用模型。入口只依赖 Python 3.9+ 标准库。
+
+在仓库根目录执行以下命令，将日期和输入路径换成目标日报对应的值。输入是额度 JSON，晨报正文的 `daily/YYYY-MM-DD.json` 另有用途。
+
+```bash
+day=2026-12-18
+python3 scheduler/ai-quota-daily/scripts/render_quota.py \
+  --html scheduler/ai-morning-digest/templates/quota-widget.html \
+  --json "tasks/quotacheck-${day}.json" \
+  --date "$day" \
+  --output "build/quotacheck-${day}.html"
+```
+
+- 只需指定 `--html` 和 `--json`。省略 `--output` 时在当前目录生成 `quotacheck-YYYY-MM-DD.html`，日期取自快照。建议交付端传入 `--date` 核对日报日期。成功时标准输出为文件路径。日期不符、模板占位符缺失或数据无效时返回非零退出码，保留原文件。不要在失败时复用旧输出。
+- 输出是可离线打开的单文件 HTML，最大宽度 720 px，高度 174 px。默认深色，浅色可在地址后加 `?theme=light`。页面通过 iframe 引用并允许脚本运行即可。入口不拼装整页、不上传、不发布。
+- 外圈显示每周剩余，内圈只显示明确的 5 小时额度。Gemini 网页的当前窗口单列。点击时钟查看重置时间。历史值仅标注“历史”和原采集时间，不计作当日额度。缺失窗口不推算成 0%。标题时间为本轮启动时间，各项的原采集时间可悬停查看。
+- 模板内保留唯一的 `__QUOTA_SNAPSHOT__` 占位符。离线回归可运行 `python3 -B scheduler/ai-quota-daily/scripts/test_render_quota.py`。
+
 ## 安装与启动
 
 需要 Apple 芯片 Mac、系统 Python 3.9+、Chrome、已登录 ChatGPT 的 Codex CLI，以及已登录的 Google Drive 桌面版。确认系统时区为上海。在 Finder 找到上述 `tasks` 的同步路径，进入本技能目录执行。

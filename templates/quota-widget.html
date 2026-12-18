@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>额度小组件 · QuotaCheck</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{display:grid;place-items:center;min-height:100vh;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+html.demo body{background:#181818;padding:12px}
+main{width:100%;max-width:720px;height:174px;min-width:0;container-type:inline-size;--bg:#262629;--ink:#f6f6f8;--less:#aaaab3;--track:#414147;--stroke:#3b3b40;--switch:#1b1b1e;--active:#414146;--hover:#ffffff0b;--status:#6ed8ae;background:var(--bg);color:var(--ink);border:1px solid var(--stroke);border-radius:21px;overflow:hidden}
+:root[data-theme="light"] main{--bg:#fff;--ink:#192222;--less:#626c72;--track:#e7ecee;--stroke:#dfe5e6;--switch:#eff2f4;--active:#fff;--hover:#10233008;--status:#0e9875}
+html.demo[data-theme="light"] body{background:#f3f5f6}
+button{border:0;background:none;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:background .16s}
+button:focus-visible{outline:2px solid var(--status);outline-offset:-2px}
+button:hover{background:var(--hover)}
+header,.period,.controls,header h1{display:flex;align-items:center}
+header{height:46px;padding:6px 16px 0 21px;gap:12px}
+h1{font-size:14px;letter-spacing:.3px;margin:0;font-weight:630;gap:9px;white-space:nowrap}
+h1:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--status);box-shadow:0 0 0 4px color-mix(in srgb,var(--status) 10%,transparent)}
+time{font-size:11.5px;color:var(--less);white-space:nowrap}
+.controls{margin-left:auto;gap:15px}
+.period{gap:14px;font-size:12px;color:var(--less);white-space:nowrap}
+.period span{display:flex;align-items:center;gap:5px}
+.period i{width:10px;height:10px;border-radius:50%;background:#4978de}
+.period span+span i{background:#b9d6ff}
+:root[data-theme="light"] .period span+span i{background:#99bcf8}
+#reset{border-radius:8px;width:27px;height:27px;color:var(--less)}
+#reset[aria-pressed=true]{background:var(--active);color:var(--ink)}
+#reset:hover{color:var(--ink)}
+#reset svg{width:17px;height:17px}
+#items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:123px;padding:0 9px 6px}
+.meter{position:relative;flex-direction:column;min-width:0;border-radius:13px}
+.meter+.meter:before{content:"";position:absolute;left:0;top:15px;bottom:11px;width:1px;background:var(--stroke)}
+.ring{position:relative;width:74px;height:74px;display:grid;place-items:center;flex:none}
+.ring svg{position:absolute;inset:0;width:100%;height:100%}
+.reading{font-size:19px;letter-spacing:-.7px;font-weight:620;line-height:1;position:relative;display:inline-flex;align-items:baseline;gap:1px}
+.reading.decimal{font-size:16.5px;letter-spacing:-.55px}
+.reading small{font-size:11px;font-weight:570;letter-spacing:0}
+.name{display:flex;align-items:center;gap:5px;font-weight:580;letter-spacing:-.15px;font-size:13px;margin:5px 0 2px;white-space:nowrap}
+.name svg{height:15px;width:15px}
+.meta{color:var(--less);font-size:11px;white-space:nowrap;line-height:15px}
+.meta strong{font-weight:550;color:var(--ink);margin-left:3px}
+.track{display:none}
+.times .reading{display:block;font-size:11px;font-weight:550;line-height:1.35;letter-spacing:0;text-align:center}
+.times .reading b{display:block;font-size:12px;font-weight:630}
+@container(max-width:580px){
+header{height:42px;gap:8px;padding:4px 10px 0 14px}
+h1{font-size:13px;gap:7px}time{font-size:10.5px}
+.controls,.period{gap:9px}.period em{display:none}.period{font-size:11px}.period i{width:8px;height:8px}
+#items{grid-template-columns:1fr;padding:1px 12px 7px;height:130px;grid-auto-rows:1fr}
+.meter{display:grid;grid-template-columns: minmax(92px,1.2fr) minmax(44px,1.6fr) 44px 65px;gap:7px;text-align:left;align-content:center;border-radius:6px;padding:0 2px}
+.meter+.meter:before,.ring svg{display:none}
+.ring{width:auto;height:auto;grid-column:3;grid-row:1;justify-content:end}
+.reading,.reading.decimal{font-size:13px;letter-spacing:-.2px}.reading small{font-size:11px}
+.name{grid-column:1;grid-row:1;font-size:12px;line-height:17px;margin:0}
+.name svg{width:14px;height:14px}
+.meta{grid-column:4;grid-row:1;text-align:right;font-size:10.5px}
+.meta strong{margin-left:2px}
+.track{display:grid;gap:3px;grid-column:2;grid-row:1}
+.track i{display:block;background:var(--track);height:4px;border-radius:5px;overflow:hidden}
+.track b{display:block;height:100%;border-radius:inherit}
+.times .meter{grid-template-columns:110px 1fr 0 99px;gap:3px}.times .track{display:none}.times .ring{grid-column:2/4;justify-content:center}
+.times .reading b{display:inline;font-size:11px;margin-left:4px}
+.times .meta{font-size:10px}
+}
+@container(max-width:390px){
+.period em{display:none}header{gap:7px}.name{font-size:11px}.meter{grid-template-columns:92px minmax(34px,1fr) 39px 61px;gap:5px}
+#items{padding-inline:8px}.times .meter{grid-template-columns:92px 1fr 0 84px;gap:2px}
+}
+@container(max-width:310px){time{display:none}.name svg{width:12px;height:12px}.name{gap:3px}.meter{grid-template-columns:84px 1fr 34px 58px;gap:4px}.times .meter{grid-template-columns:84px 1fr 0 83px}.times .reading,.times .reading b{font-size:10px}.times .meta{font-size:9.5px}.meta{font-size:10px}}
+em{font-style:normal}
+.partial h1:before{background:#f4b358;box-shadow:none}
+.missing .meta{color:#f7c67f}
+:root[data-theme="light"] .missing .meta{color:#915513}
+.missing .reading{font-size:14px;letter-spacing:0}
+@container(max-width:580px){
+  .missing .reading{font-size:10px}
+  .missing .meta{font-size:10px}
+}
+</style>
+</head>
+<body>
+<main aria-label="AI 额度快照">
+<header>
+<h1>剩余额度</h1>
+<time></time>
+<div class="controls">
+<div class="period"><span><i></i><em>外圈</em>每周</span><span><i></i><em>内圈</em>5h</span></div>
+<button id="reset" aria-label="显示重置时间" aria-pressed="false" title="查看重置时间（北京时间）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3.5 9a9 9 0 1 1 .4 7M3.5 4v5h5"/><path d="M12 7v5l3.5 2"/></svg></button>
+</div>
+</header>
+<div id="items" aria-live="polite"></div>
+</main>
+<script>
+(()=>{
+const snapshot=__QUOTA_SNAPSHOT__;
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+if(window.self===window.top)root.classList.add('demo');
+const light=new URLSearchParams(location.search).get('theme')==='light';
+root.dataset.theme=light?'light':'dark';
+const box=document.querySelector('main');
+const stamp=document.querySelector('time');
+stamp.dateTime=snapshot.started;
+stamp.textContent=snapshot.started.slice(5,16).replace('-', '/').replace('T',' ');
+stamp.title=snapshot.started.slice(0,16).replace('T',' ')+' 开始采集（北京时间）';
+document.title='额度小组件 · '+snapshot.date;
+box.classList.toggle('partial',snapshot.cards.some(r=>r.status||!r.week));
+let times=false;
+const ag=['#f54d42','#ffa827','#13b776','#148de3','#5858ef'];
+const palettes={
+  codex:['#329afd','#5658f4','#865cef'],claude:ag,gemini:ag,
+  grok:light?['#16171c','#45464b']:['#fafafa','#b6b9c2'],
+  web:['#f35345','#fcac2e','#29b973','#3886ed','#5960ea']
+};
+const marks={
+ codex:'<path d="M7 19a5.5 5.5 0 0 1-1.1-10.9 6.6 6.6 0 0 1 12.6 1A5 5 0 1 1 18 19Z"/><path fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" d="m7 10 3 3-3 3m5 0h4"/>',
+ grok:'<path d="M3.7 17.7A9.9 9.9 0 0 1 17.5 3.6l-2.4 1.9A7 7 0 0 0 5.5 15.4Zm16.5-11.4A9.9 9.9 0 0 1 6.4 20.4l2.4-1.9a7 7 0 0 0 9.6-9.9Z M1 23 11 10 23 1 13 14Z"/>',
+ web:'<path d="M12 0Q13.6 10.3 24 12 13.5 13.5 12 24 10.6 13.5 0 12 10.6 10.6 12 0"/>',
+ ag:'<path d="M0 20C6.2 17.4 4.3 3.15 12 3.15S17.8 17.4 24 20C15 20 15.3 10 12 10S9 20 0 20"/>'
+};
+const tint=c=>'#'+c.slice(1).match(/../g).map(x=>{const n=parseInt(x,16);return Math.round(n+(255-n)*(light ? .5 : .67)).toString(16).padStart(2,'0')}).join('');
+function gradient(id,colors,web){
+ if(!id.startsWith('m'))return '<linearGradient id="'+id+'" x1="100%" y1="'+(web?'15%':'50%')+'" x2="0%" y2="'+(web?'85%':'50%')+'">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+ return '<linearGradient id="'+id+'" x1="'+(web?'15%':'50%')+'" y1="0%" x2="'+(web?'85%':'50%')+'" y2="100%">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+}
+function icon(id){
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><defs>'+gradient('m'+id,palettes[id],id==='web')+'</defs><g fill="url(#m'+id+')">'+(marks[id]||marks.ag)+'</g></svg>';
+}
+function ring(r,five){
+ const id=r.id,colors=palettes[id];
+ function arc(radius,width,value,paint){
+  const tag='<circle cx="37" cy="37" r="'+radius+'" fill="none" stroke-width="'+width+'"';
+  return tag+' stroke="var(--track)"/>'+tag+' pathLength="100" transform="rotate(-90 37 37)" stroke="url(#'+paint+')" stroke-dasharray="'+value+' 100"/>';
+ }
+ return '<svg viewBox="0 0 74 74" aria-hidden="true"><defs>'+gradient('w'+id,colors,id==='web')+gradient('h'+id,colors.map(tint),false)+'</defs>'+arc(33.6,6,r.week?.left??0,'w'+id)+Array.from({length:48},(_,i)=>'<path d="M37 0v6.8" transform="rotate('+i*7.5+' 37 37)" stroke="var(--bg)" stroke-width="1.3"/>').join('')+(five?arc(26.6,3.6,five.left,'h'+id):'')+'</svg>';
+}
+function bar(n,colors){
+ return '<i><b style="width:'+n+'%;background:linear-gradient(90deg,'+colors.join(',')+')"></b></i>';
+}
+function toggle(){times=!times;paint()}
+
+function percent(n){
+ return Number(n.toFixed(1)).toString();
+}
+function describe(label,reading){
+ if(!reading)return label+'未提供';
+ return label+'剩余 '+reading.left+'% · '+(reading.reset?reading.reset+' 重置':'未提供重置时间');
+}
+function paint(){
+ box.classList.toggle('times',times);
+ document.querySelector('h1').textContent=times?'重置时间':'剩余额度';
+ $('reset').setAttribute('aria-pressed',times);
+ $('reset').title=times?'查看剩余额度':'查看重置时间（北京时间）';
+ snapshot.cards.forEach((r,i)=>{
+   let el=$('items').children[i];
+   if(!el){
+     el=document.createElement('button');
+     el.addEventListener('click',toggle);
+     $('items').append(el);
+   }
+   const five=r.current?null:r.short;
+   const kind=r.current?'当前':'5h';
+   const details=r.status||[describe('每周',r.week),r.short&&describe(kind,r.short)].filter(Boolean).join('；');
+   const title=r.name+'（'+r.provider+'）'+details+(r.time?' · '+r.time+' 采集（北京时间）':'');
+   el.className='meter'+(r.status?' missing':'');
+   el.setAttribute('aria-label',title);
+   el.setAttribute('aria-pressed',times);
+   el.title=title;
+   const value=r.week?percent(r.week.left):'';
+   // Only static SVG markup and numeric CSS values enter innerHTML.
+   el.innerHTML='<div class="ring">'+ring(r,five)+'<span class="reading"></span></div>'+
+     '<span class="name">'+icon(r.id)+'</span><span class="meta"></span>'+
+     '<span class="track">'+bar(r.week?.left??0,palettes[r.id])+
+     (five?bar(five.left,palettes[r.id].map(tint)):'')+'</span>';
+   el.querySelector('.name').append(r.name);
+   const reading=el.querySelector('.reading');
+   const caption=el.querySelector('.meta');
+   if(r.status){
+     reading.textContent=r.status;
+     caption.textContent=r.status==='历史'?r.time.slice(0,11):'暂无读数';
+     return;
+   }
+   if(!r.week){
+     reading.textContent='—';
+   }else if(times){
+     const [day,clock]=(r.week.reset||'未提供').split(' ');
+     reading.textContent=day;
+     if(clock)reading.append(Object.assign(document.createElement('b'),{textContent:clock}));
+   }else{
+     reading.classList.toggle('decimal',value.length>3);
+     reading.append(value,Object.assign(document.createElement('small'),{textContent:'%'}));
+   }
+   if(r.short){
+     const detail=times?(r.short.reset||'未提供'):percent(r.short.left)+'%';
+     caption.append(kind+' ',Object.assign(document.createElement('strong'),{textContent:detail}));
+   }else{
+     caption.textContent=r.provider;
+   }
+ });
+}
+$('reset').onclick=toggle;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&times)toggle()});
+paint();
+})();
+</script>
+</body>
+</html>

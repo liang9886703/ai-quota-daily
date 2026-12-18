@@ -1,0 +1,92 @@
+"""Run offline with python3 -B test_render_quota.py."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from render_quota import MARKER, render, snapshot
+
+
+TEMPLATE = Path(__file__).resolve().parents[2] / 'ai-morning-digest/templates/quota-widget.html'
+STAMP = '2026-12-18T06:30:00+08:00'
+
+
+def service(*windows):
+    return dict(status='ok', stale=False, collected_at=STAMP, percent_kind='remaining',
+                windows=[dict(label=label, remaining_percent=value) for label, value in windows])
+
+
+class WidgetTest(unittest.TestCase):
+    def setUp(self):
+        self.results = {
+            'codex': service(('每周', 0), ('5 小时', 100)),
+            'antigravity': service(('Gemini · 5 小时', 75), ('Claude/GPT · 每周', 50)),
+            'grok': service(('Premium · 每周', 59.8)),
+            'gemini_web': service(('当前用量', 93), ('每周限额', 96)),
+        }
+        self.report = dict(schema_version=2, date=STAMP[:10], collected_at=STAMP, results=self.results)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / '每日 额度.json'
+        self.output = self.path.parent / '组件.html'
+        self.path.write_text(json.dumps(self.report), encoding='utf-8')
+
+    def test_mapping_and_unknown_windows(self):
+        codex, claude, grok, gemini, web = snapshot(self.report)['cards']
+        self.assertEqual(codex['week']['left'], 0)
+        self.assertEqual(codex['short']['left'], 100)
+        self.assertEqual(claude['week']['left'], 50)
+        self.assertIsNone(claude['short'])
+        self.assertIsNone(gemini['week'])
+        self.assertEqual(gemini['short']['left'], 75)
+        self.assertEqual(grok['week']['left'], 59.8)
+        self.assertTrue(web['current'])
+        self.assertEqual(web['short']['left'], 93)
+
+    def test_stale_and_failed_readings_are_not_live(self):
+        self.results['codex'].update(stale=True, collected_at='2026-12-17T06:30:00+08:00')
+        del self.results['grok']
+        cards = snapshot(self.report)['cards']
+        self.assertEqual(cards[0]['status'], '历史')
+        self.assertEqual(cards[0]['time'], '12/17 06:30:00')
+        self.assertIsNone(cards[0]['week'])
+        self.assertEqual(cards[2]['status'], '不可用')
+
+    def test_version_one_and_ambiguous_time(self):
+        self.report['schema_version'] = 1
+        self.results['gemini_web'] = dict(status='ok', percent_kind='used', windows=[
+            dict(label='当前用量', percent=7, resets_at_text='14:09')])
+        web = snapshot(self.report)['cards'][-1]
+        self.assertEqual(web['short'], dict(left=93, reset='14:09'))
+
+    def test_render_read_only_inputs_and_whitelisted_fields(self):
+        row = self.results['codex']['windows'][0]
+        row['reset_at'] = '2026-12-22T06:38:59Z'
+        self.results['grok']['windows'][0]['resets_at_text'] = '</script><script>alert(1)</script>'
+        self.report['private'] = 'not-for-html'
+        self.path.write_text(json.dumps(self.report), encoding='utf-8')
+        before = (self.path.read_bytes(), TEMPLATE.read_bytes())
+        render(TEMPLATE, self.path, self.output, '2026-12-18')
+        content = self.output.read_text(encoding='utf-8')
+        self.assertIn('12/22 14:38', content)
+        for value in (MARKER, 'not-for-html', 'alert(1)'):
+            self.assertNotIn(value, content)
+        self.assertEqual(before, (self.path.read_bytes(), TEMPLATE.read_bytes()))
+
+    def test_invalid_input_does_not_replace_output(self):
+        self.output.write_text('keep', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            render(TEMPLATE, self.path, self.output, '2026-12-17')
+        with self.assertRaises(ValueError):
+            render(self.output, self.path, self.output)
+        with self.assertRaises(ValueError):
+            render(TEMPLATE, self.path, TEMPLATE)
+        self.results['codex']['windows'][0]['remaining_percent'] = 101
+        self.path.write_text(json.dumps(self.report), encoding='utf-8')
+        with self.assertRaises(ValueError):
+            render(TEMPLATE, self.path, self.output)
+        self.assertEqual(self.output.read_text(encoding='utf-8'), 'keep')
+
+
+if __name__ == '__main__':
+    unittest.main()
