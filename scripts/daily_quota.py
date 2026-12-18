@@ -82,6 +82,8 @@ def merge(provider, previous, rows, history, mode):
     status = 'ok'
     if error:
         status = error if error in ('timeout', 'chrome_in_use', 'command_failed') else 'unavailable'
+        if previous.get('windows'):
+            source = previous.get('source', source)
     return {
         'source': source, 'status': status, 'percent_kind': kind,
         'windows': rows or previous.get('windows', []),

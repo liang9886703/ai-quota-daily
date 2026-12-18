@@ -2,9 +2,11 @@
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,7 +19,7 @@ PROFILE = Path.home() / 'Library/Application Support/QuotaCheck/Gemini'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 URL = 'https://gemini.google.com/usage'
 SOURCES = {
-    'codex': ('codexbar_oauth', 'remaining'),
+    'codex': ('codex_cli', 'remaining'),
     'antigravity': ('agy_usage', 'remaining'),
     'grok': ('grok_usage', 'remaining'),
     'gemini_web': ('gemini_usage_page', 'used'),
@@ -34,7 +36,7 @@ def classify(message):
         ('timeout', r'timed? ?out|deadline exceeded'),
         ('network', r'\beof\b|network|connection|resolve host|dns|socket|offline|sending request'),
         ('rate_limit', r'rate.limit|too many requests|\b429\b'),
-        ('auth', r'not (signed|logged) in|unauthori[sz]ed|authentication required|invalid_grant|please log in|login required|\b401\b'),
+        ('auth', r'not (signed|logged) in|unauthori[sz]ed|authentication required|not authenticated|invalid_grant|please log in|login required|requires chatgpt|\b401\b'),
         ('forbidden', r'permission denied|forbidden|\b403\b'),
     ]
     for code, pattern in rules:
@@ -105,19 +107,88 @@ def remaining(label, item):
     return window(label, value, 'remaining', item.get('resetsAt'))
 
 
+def find_codex():
+    # launchd does not inherit the interactive shell's PATH.
+    configured = os.environ.get('QUOTACHECK_CODEX_CLI')
+    candidates = [configured] if configured else [
+        'codex',
+        '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+        '/Applications/Codex.app/Contents/Resources/codex',
+    ]
+    for path in candidates:
+        executable = shutil.which(path)
+        if executable:
+            return os.path.abspath(executable)
+    return None
+
+
+def read_codex_limits(executable, timeout=35):
+    """Use the CLI's stdio protocol without creating a thread or starting a turn."""
+    with subprocess.Popen([executable, 'app-server', '--stdio'], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        def send(message):
+            proc.stdin.write((json.dumps(message) + '\n').encode())
+            proc.stdin.flush()
+
+        def receive(request_id):
+            for line in proc.stdout:
+                message = json.loads(line)
+                if 'method' in message or message.get('id') != request_id:
+                    continue
+                if message.get('error'):
+                    raise QueryError(classify(str(message['error'])))
+                return message['result']
+            raise QueryError('command_failed')
+
+        # Bound both replies, including an unresponsive server in a worker thread.
+        timed_out = False
+
+        def expire():
+            nonlocal timed_out
+            timed_out = True
+            proc.kill()
+
+        timer = threading.Timer(timeout, expire)
+        timer.start()
+        try:
+            send({'method': 'initialize', 'id': 1, 'params': {'clientInfo': {
+                'name': 'quotacheck', 'title': 'QuotaCheck', 'version': '1.0.0'}}})
+            receive(1)
+            send({'method': 'initialized'})
+            send({'method': 'account/rateLimits/read', 'id': 2})
+            return receive(2)
+        finally:
+            timer.cancel()
+            timer.join()
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            if timed_out:
+                raise QueryError('timeout') from None
+
+
 def codex():
-    payload = json.loads(run(BIN / 'codexbar', 'usage', '--provider', 'codex',
-                             '--source', 'oauth', '--json'))[0]
-    if payload.get('error'):
-        raise QueryError(classify(str(payload['error'])))
-    usage = payload['usage']
+    executable = find_codex()
+    if not executable:
+        raise QueryError('command_failed')
+    payload = read_codex_limits(executable)
+    buckets = payload.get('rateLimitsByLimitId') or {}
+    usage = buckets.get('codex') or payload.get('rateLimits') or {}
+    if usage.get('limitId') not in (None, 'codex'):
+        raise QueryError('parse_error')
     rows = []
     for key in ('primary', 'secondary'):
         item = usage.get(key)
         if item:
-            minutes = item['windowMinutes']
-            label = {300: '5 小时', 10080: '每周'}.get(minutes, f'{minutes} 分钟')
-            rows.append(remaining(label, item))
+            minutes = item.get('windowDurationMins')
+            label = {300: '5 小时', 10080: '每周', None: key}.get(minutes, f'{minutes} 分钟')
+            reset = item.get('resetsAt')
+            if reset is not None:
+                reset = iso(datetime.fromtimestamp(reset, TZ))
+            rows.append(window(label, 100 - item['usedPercent'], 'remaining', reset))
     return rows
 
 
@@ -217,7 +288,7 @@ def query(provider):
         if not rows:
             raise QueryError('parse_error')
         return rows
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError, OverflowError):
         raise QueryError('parse_error') from None
     except OSError:
         raise QueryError('command_failed') from None

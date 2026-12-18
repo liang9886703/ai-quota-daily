@@ -5,7 +5,7 @@ description: Install, maintain or troubleshoot the independent macOS QuotaCheck 
 
 # AI 额度快照
 
-这是独立的 macOS LaunchAgent。三个命令行工具只执行 `usage`，专用 Chrome 只打开 Gemini 用量页。采集、重试和同步均不发模型提示词。Google Drive 桌面版负责同步。晨报可按日期读取这个独立输入。
+这是独立的 macOS LaunchAgent。官方 Codex CLI 通过 `codex app-server --stdio` 调用 `account/rateLimits/read`，Antigravity 和 Grok 执行 `usage`，专用 Chrome 只打开 Gemini 用量页。采集、重试和同步均不发模型提示词。Google Drive 桌面版负责同步。晨报可按日期读取这个独立输入。
 
 ## 读取当日数据
 
@@ -13,7 +13,7 @@ description: Install, maintain or troubleshoot the independent macOS QuotaCheck 
 
 | `results` 下的键 | 数据含义 |
 | --- | --- |
-| `codex` | CodexBar 通过本机 OAuth 得到的 Codex 订阅窗口，可能仅返回周额度 |
+| `codex` | 官方 CLI 用本机 ChatGPT 登录读取的订阅额度，`source=codex_cli`。可能只返回每周窗口 |
 | `antigravity` | Antigravity 的 Gemini、Claude/GPT 两组，各自可能返回 5 小时和每周窗口 |
 | `grok` | Grok CLI 的套餐窗口。只有同一个共享套餐才能用作 Cursor 共享池参考 |
 | `gemini_web` | Gemini 网页独立的当前用量和每周用量，原始比例为已用 |
@@ -36,7 +36,9 @@ bash scripts/install.command
 ./scripts/quota.command
 ```
 
-安装器下载固定版本的三个工具并校验哈希和签名，已有 `scripts/bin` 时跳过安装步骤。按官方页面登录。Gemini 看到用量页后用 ⌘Q 退出专用实例。已有完整 QuotaCheck 安装时也可向下方安装命令追加 `--quota-command "/原安装目录/quota.command"` 复用其相邻的 `bin`。调度器使用本技能附带的新版查询代码。
+安装器复用本机官方 Codex CLI，仅下载并校验 Antigravity 和 Grok 的固定版本、哈希和签名。已有 `scripts/bin` 时跳过下载。按官方页面登录。Gemini 看到用量页后用 ⌘Q 退出专用实例。已有 QuotaCheck 安装时可向下方命令追加 `--quota-command "/原安装目录/quota.command"`，只复用其相邻 `bin` 中的 `agy` 和 `grok`。调度器使用本技能附带的新版查询代码。
+
+安装调度时依次检查 `PATH` 和 ChatGPT、Codex 应用内置的 CLI，将可执行文件绝对路径写入 LaunchAgent。自定义位置可先执行 `export QUOTACHECK_CODEX_CLI="/绝对路径/codex"` 指定。CLI 移动后重新安装调度。用 `./scripts/quota.command codex` 单查，确认能读到窗口。历史快照及失败时沿用的读数保留原始来源。
 
 ```bash
 /usr/bin/python3 -B scripts/install_schedule.py --drive-folder "/替换为本机同步目录/tasks" --run-now
