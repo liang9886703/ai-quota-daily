@@ -69,6 +69,9 @@ class WidgetTest(unittest.TestCase):
         render(TEMPLATE, self.path, self.output, '2026-12-18')
         content = self.output.read_text(encoding='utf-8')
         self.assertIn('12/22 14:38', content)
+        self.assertNotIn('id="reset"', content)
+        self.assertIn("caption.textContent=r.week?.reset", content)
+        self.assertNotIn('<time', content)
         for value in (MARKER, 'not-for-html', 'alert(1)'):
             self.assertNotIn(value, content)
         self.assertEqual(before, (self.path.read_bytes(), TEMPLATE.read_bytes()))
