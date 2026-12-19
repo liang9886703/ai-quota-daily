@@ -1,24 +1,15 @@
-# One dedicated HTTPS port. Replace __PUBLIC_IP__ at deployment.
-server {
-    listen 8443 ssl default_server;
-    server_name __PUBLIC_IP__;
-    ssl_certificate /etc/letsencrypt/live/ntfy-ip/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ntfy-ip/privkey.pem;
-    ssl_protocols TLSv1.2 TLSv1.3;
-    server_tokens off;
+# Include inside the existing HTTPS server for the public IPv4 address.
+location = /v1/quota {
+    if ($host != $server_name) { return 404; }
+    if ($request_uri != "/v1/quota") { return 404; }
+    if ($request_method != GET) { return 405; }
     access_log off;
     client_max_body_size 1k;
-    if ($request_method != GET) { return 405; }
-    if ($http_host != "__PUBLIC_IP__:8443") { return 404; }
-    if ($request_uri != "/v1/quota") { return 404; }
-    location = /v1/quota {
-        proxy_pass http://127.0.0.1:2588;
-        proxy_pass_request_body off;
-        proxy_pass_request_headers off;
-        proxy_set_header Content-Length "";
-        proxy_set_header Authorization $http_authorization;
-        proxy_read_timeout 6s;
-        proxy_cache off;
-    }
-    location / { return 404; }
+    proxy_pass http://127.0.0.1:2588;
+    proxy_pass_request_body off;
+    proxy_pass_request_headers off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Authorization $http_authorization;
+    proxy_read_timeout 6s;
+    proxy_cache off;
 }

@@ -18,8 +18,6 @@
 	<string>1</string>
 	<key>QuotaIP</key>
 	<string>$(QUOTA_IP)</string>
-	<key>QuotaPort</key>
-	<string>$(QUOTA_PORT)</string>
 	<key>QuotaGroup</key>
 	<string>$(QUOTA_GROUP)</string>
 	<key>CFBundlePackageType</key>

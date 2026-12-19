@@ -67,4 +67,4 @@ tail -20 "$state/logs/$(TZ=Asia/Shanghai date +%F).jsonl"
 
 ## 五分钟私网上报与 iPhone 小组件
 
-单独运行 `scripts/live_quota.py`，不调用每日任务的归档入口。服务端、客户端和小组件的启动参数、地址权限、日常维护及接口字段见 [README 的实时额度服务](README.md#实时额度服务)。公网 HTTPS 8443 仅供 iPhone 带密钥查询，Mac 上传仅通过 Tailscale 2587。日报只读原有每日 JSON。小组件数据中缺失值为 null，服务重启后等待下一次上报。
+单独运行 `scripts/live_quota.py`，不调用每日任务的归档入口。服务端、客户端和小组件的启动参数、地址权限、日常维护及接口字段见 [README 的实时额度服务](README.md#实时额度服务)。iPhone 通过现有公网 HTTPS 443 的 `GET /v1/quota` 路径带密钥查询，Mac 上传仅通过 Tailscale 2587。日报只读原有每日 JSON。小组件数据中缺失值为 null，服务重启后等待下一次上报。

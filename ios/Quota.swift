@@ -57,11 +57,11 @@ struct Reading: Codable {
 }
 
 enum QuotaAPI {
-    static func endpoint(host: String, port: String) -> URL? {
+    static func endpoint(host: String) -> URL? {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
         guard parts.count == 4, parts.map({ String($0) }).joined(separator: ".") == host,
-              ![0, 127].contains(parts[0]), parts[0] < 224, port == "8443" else { return nil }
-        return URL(string: "https://\(host):8443/v1/quota")
+              ![0, 127].contains(parts[0]), parts[0] < 224 else { return nil }
+        return URL(string: "https://\(host)/v1/quota")
     }
 
     // The app and extension share a Keychain item, never a key in the bundle.
@@ -101,14 +101,14 @@ enum QuotaAPI {
     }
 
     static var url: URL? {
-        endpoint(host: setting("QuotaIP"), port: setting("QuotaPort"))
+        endpoint(host: setting("QuotaIP"))
     }
 
     private static var cache: URL? {
-        guard let host = url?.host, let port = url?.port else { return nil }
+        guard let host = url?.host else { return nil }
         let directory = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: setting("QuotaGroup"))
-        return directory?.appendingPathComponent("quota-\(host)-\(port).json")
+        return directory?.appendingPathComponent("quota-\(host)-443.json")
     }
 
     static func cached() -> Reading? {

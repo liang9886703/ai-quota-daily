@@ -10,10 +10,9 @@ precondition(snapshot.items.first { $0.id == "claude" }?.fiveHour == 76)
 precondition(Reading.clock(snapshot.ordered.first!.resetAt!, format: "MM/dd HH:mm") == "12/25 00:30")
 let empty = try JSONDecoder().decode(Snapshot.self, from: Data(#"{"collectedAt":null,"items":[]}"#.utf8))
 precondition(empty.items.isEmpty && empty.collectedAt == nil)
-precondition(QuotaAPI.endpoint(host: "203.0.113.8", port: "8443")?.absoluteString == "https://203.0.113.8:8443/v1/quota")
-precondition(QuotaAPI.endpoint(host: "203.0.113.8", port: "2587") == nil)
-for host in ["localhost", "127.0.0.1", "0.0.0.0", "999.0.0.1", "100.64.1.0@host"] {
-    precondition(QuotaAPI.endpoint(host: host, port: "8443") == nil)
+precondition(QuotaAPI.endpoint(host: "203.0.113.8")?.absoluteString == "https://203.0.113.8/v1/quota")
+for host in ["203.0.113.8:2587", "localhost", "127.0.0.1", "0.0.0.0", "999.0.0.1", "100.64.1.0@host"] {
+    precondition(QuotaAPI.endpoint(host: host) == nil)
 }
 print("Swift quota contract OK")
 

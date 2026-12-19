@@ -29,12 +29,12 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 每日归档、实时上报和手机查询互相独立。服务端使用 Python 标准库，单进程、单线程，只保存内存里的最新快照。服务重启会清空数据，下一次上报才恢复。
 
-### iPhone 专用查询端口
+### iPhone 只读查询路径
 
-iPhone → 公网 IPv4 的 HTTPS 8443 → Nginx → 127.0.0.1:2588。这个端口只提供 `GET /v1/quota`。没有域名、其他应用、写入或健康检查路由。Nginx 限定原始路径、Host 和方法，后端独立校验方法及只读 Bearer 密钥。不要将后端端口或私网上报端口开放到公网。
+iPhone → 既有公网 IP 的 HTTPS 443 → Nginx 精确匹配 `GET /v1/quota` → 127.0.0.1:2588。其他路径沿用原有服务。后端独立校验方法和只读 Bearer 密钥。不要将后端端口或私网上报端口开放到公网。
 
 - 服务端放置 `scripts/quota_server.py`、`scripts/quota_wire.py` 到 `/opt/quotacheck/`。使用 [systemd 单元](deploy/quotacheck.service)，由 `LoadCredential` 加载 `/etc/quotacheck/read-key`。该文件仅 root 可读，内容为 32 个随机字节的 64 位小写十六进制编码。换密钥后重启服务并在手机重新设置，旧数据会清空。
-- [Nginx 配置](deploy/quotacheck.nginx) 需要将 `__PUBLIC_IP__` 替换为实际地址，证书需包含该 IP，续期后重载 Nginx。上线前执行 `nginx -t`。安全组仅对查询放通 TCP 8443。检查 `systemctl status quotacheck` 和 `journalctl -u quotacheck`。无密钥查询应返回 403，合法查询返回 200，PUT、POST、HEAD 等返回 405，其他路径返回 404。
+- 把 [Nginx 路径配置](deploy/quotacheck.nginx) 保存为 `/etc/nginx/snippets/quotacheck.conf`，在已有公网 IP 的 HTTPS server 块内加入 `include /etc/nginx/snippets/quotacheck.conf;`。该块首个 server_name 和证书均需匹配公网 IP。配置不新增监听端口。执行 `nginx -t` 通过后重载 Nginx，验证原服务仍可用。此路径无密钥返回 403，合法查询返回 200，PUT、POST、HEAD 等返回 405。通过 `systemctl status quotacheck` 和 `journalctl -u quotacheck` 排查异常。
 - iPhone 的地址与签名信息放在 `ios/Local.xcconfig`。密钥在 App 内设置，保存在共享钥匙串，不能放进仓库、安装包、URL 或日志。详见 [装机说明](ios/INSTALL.md)。
 
 ### Mac 私网上报
@@ -50,7 +50,7 @@ python3 scripts/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587
 
 ### 接口
 
-`PUT /v1/quota` 限 Mac，接收最多 8192 字节的 UTF-8 JSON，成功返回 204。无效数据返回 400，原快照不变。`GET /v1/quota` 在手机专用端口需只读密钥，返回 200 和最新快照。来源不符返回 403。单线程服务重启后返回 `{"collectedAt":null,"items":[]}`，直至下一次上报。
+`PUT /v1/quota` 限 Mac，接收最多 8192 字节的 UTF-8 JSON，成功返回 204。无效数据返回 400，原快照不变。`GET /v1/quota` 在公网 443 上需只读密钥，返回 200 和最新快照。来源不符返回 403。单线程服务重启后返回 `{"collectedAt":null,"items":[]}`，直至下一次上报。
 
 每次上报含 Unix 秒时间戳 `collectedAt` 和 `items` 数组。数组包含 `codex`、`claude`、`grok`、`antigravity`、`web` 各一项。每项含 `id`、周剩余 `week`、周重置 Unix 秒 `resetAt`、5 小时剩余 `fiveHour`、网页当前剩余 `current`。百分比范围 0–100，缺失或采集失败为 null，0 表示已用尽。不会上传账号、原始网页、登录凭证或日报文件。
 
