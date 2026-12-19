@@ -146,7 +146,7 @@ function paint(){
      '<span class="name">'+icon(r.id)+'</span><span class="meta"></span>'+
      '<span class="track">'+bar(r.week?.left??0,palettes[r.id])+
      (five?bar(five.left,palettes[r.id].map(tint)):'')+'</span>';
-   el.querySelector('.name').append(r.name);
+   el.querySelector('.name').append(r.id==='gemini' ? r.provider : r.name);
    const reading=el.querySelector('.reading');
    const caption=el.querySelector('.meta');
    if(r.status){
