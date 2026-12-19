@@ -4,6 +4,7 @@ from ipaddress import IPv4Address, IPv4Network
 TAILNET = IPv4Network('100.64.0.0/10')
 PATH = '/v1/quota'
 PORT = 2587
+UPLOAD_SOCKET = '/run/quotacheck/upload.sock'
 IDS = ('codex', 'claude', 'grok', 'antigravity', 'web')
 
 

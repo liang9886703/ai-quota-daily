@@ -65,6 +65,8 @@ tail -20 "$state/logs/$(TZ=Asia/Shanghai date +%F).jsonl"
 - 升级代码时重新运行安装调度命令。更换二进制版本时在新目录执行安装，验证查询后再切换。离线回归执行 `/usr/bin/python3 -B scripts/test_daily_quota.py`。
 - 暂停时依次执行 `launchctl disable "$service"`、`launchctl bootout "$service"`。恢复时重新运行安装调度命令。卸载时暂停后移除 `~/Library/LaunchAgents/com.songskills.quotacheck-daily.plist` 和上述 `Daily` 目录，先确认 `pending/` 没有待交的文件。专用浏览器配置和云端历史独立保存。
 
-## 五分钟私网上报与 iPhone 小组件
+## 实时上报与 iPhone 小组件
 
-单独运行 `scripts/live_quota.py`，不调用每日任务的归档入口。服务端、客户端和小组件的启动参数、地址权限、日常维护及接口字段见 [README 的实时额度服务](README.md#实时额度服务)。iPhone 通过现有公网 HTTPS 443 的 `GET /v1/quota` 路径带密钥查询，Mac 上传仅通过 Tailscale 2587。日报只读原有每日 JSON。小组件数据中缺失值为 null，服务重启后等待下一次上报。
+用 `/usr/bin/python3 -B scripts/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once` 单次采集并从 SSH 标准输入上传，服务端写入本机 Unix 套接字。也可用 `--server "$SERVER_TAILSCALE_IP"` 代替 SSH 参数。需要每五分钟自动上报时将 `--once` 换成 `--install`，使用独立的 `com.songskills.quotacheck-live`。启动、切换、停用和接口字段见 [README 的实时额度服务](README.md#实时额度服务)。
+
+iPhone 通过公网 HTTPS 443 的 `GET /v1/quota` 带只读密钥查询最近五项额度与采集时间。缺失值为 null，服务重启后等待下一次上报。实时任务不写日报，日报只读原有每日 JSON。

@@ -7,8 +7,9 @@ from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from selectors import DefaultSelector, EVENT_READ
+from socketserver import UnixStreamServer
 
-from quota_wire import PATH, PORT, tail_ip, valid_snapshot
+from quota_wire import PATH, PORT, UPLOAD_SOCKET, tail_ip, valid_snapshot
 
 
 class Relay(HTTPServer):
@@ -21,6 +22,21 @@ class Relay(HTTPServer):
         sock, addr = super().get_request()
         sock.settimeout(5)
         return sock, addr
+
+
+class LocalWriter(UnixStreamServer):
+    """Only accessible inside the private systemd runtime directory."""
+    key = reader = None
+    writer = 'local'
+
+    def __init__(self, path, state):
+        self.state = state
+        super().__init__(path, Handler)
+
+    def get_request(self):
+        sock, _ = super().get_request()
+        sock.settimeout(5)
+        return sock, (self.writer, 0)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -76,6 +92,7 @@ def main():
     for flag in ('--bind', '--mac', '--iphone'):
         parser.add_argument(flag, type=tail_ip)
     parser.add_argument('--port', type=int, default=PORT)
+    parser.add_argument('--ssh-upload', action='store_true', help='Accept PUT on ' + UPLOAD_SOCKET)
     parser.add_argument('--read-key-file', type=Path, help='Enable GET only on 127.0.0.1:2588 behind TLS')
     args = parser.parse_args()
     private = [ip for ip in (args.bind, args.mac, args.iphone) if ip]
@@ -87,6 +104,9 @@ def main():
     with ExitStack() as stack:
         selector = stack.enter_context(DefaultSelector())
         state = {'snapshot': b'{"collectedAt":null,"items":[]}'}
+        if args.ssh_upload:
+            writer = stack.enter_context(LocalWriter(UPLOAD_SOCKET, state))
+            selector.register(writer, EVENT_READ)
         if args.read_key_file:
             key = args.read_key_file.read_bytes().strip()
             if not re.fullmatch(rb'[0-9a-f]{64}', key):

@@ -1,15 +1,18 @@
 import fcntl
 import json
+import plistlib
+import socket
+import subprocess
 import tempfile
 import threading
 import unittest
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from unittest.mock import patch
 
 import live_quota as live
 from quota import window
-from quota_server import Relay
+from quota_server import LocalWriter, Relay
 from quota_wire import PATH, tail_ip, valid_snapshot
 
 
@@ -62,8 +65,71 @@ class LiveTests(unittest.TestCase):
                 live.main()
             sleep.assert_called_once_with(281)
 
+    @patch('live_quota.subprocess.run')
+    def test_ssh_upload(self, run):
+        run.return_value.stdout = b'204'
+        with patch('sys.argv', ['live', '--ssh', 'quota-host', '--identity', '/tmp/test key', '--once']), \
+                patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()):
+            self.assertEqual(live.main(), 0)
+        args = run.call_args.args[0]
+        self.assertIn('-oStrictHostKeyChecking=yes', args)
+        self.assertEqual(args[-3:-1], ['--', 'quota-host'])
+        self.assertNotIn('collectedAt', args[-1])
+        self.assertEqual(json.loads(run.call_args.kwargs['input']), example())
+        run.return_value.stdout = b'200'
+        with self.assertRaises(HTTPException):
+            live.publish_ssh('quota-host', None, example())
+        with self.assertRaises(ValueError):
+            live.publish_ssh('quota-host', None, {'secret': 'unexpected'})
+        self.assertEqual(run.call_count, 2)
+
+    def test_ssh_timeout(self):
+        with patch('sys.argv', ['live', '--ssh', 'quota-host', '--once']), \
+                patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()), \
+                patch.object(live, 'publish_ssh', side_effect=subprocess.TimeoutExpired('ssh', 25)):
+            self.assertEqual(live.main(), 1)
+
+    def test_install_isolated_from_daily(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(live.subprocess, 'run') as run, \
+                patch('sys.argv', ['live', '--ssh', 'quota-host', '--install']), \
+                patch.object(Path, 'home', return_value=Path(temp)), \
+                patch.object(live, 'STATE', Path(temp) / 'Daily'):
+            agents = Path(temp) / 'Library/LaunchAgents'
+            agents.mkdir(parents=True)
+            daily = agents / 'com.songskills.quotacheck-daily.plist'
+            original = plistlib.dumps({'EnvironmentVariables': {'PATH': '/bin', 'QUOTACHECK_CODEX_CLI': '/codex'}})
+            daily.write_bytes(original)
+            tools = live.STATE / 'runtime/bin'
+            tools.mkdir(parents=True)
+            for name in ('agy', 'grok'):
+                (tools / name).touch(mode=0o700)
+            self.assertEqual(live.main(), 0)
+            self.assertEqual(daily.read_bytes(), original)
+            job = plistlib.loads((agents / 'com.songskills.quotacheck-live.plist').read_bytes())
+            self.assertEqual(job['StartInterval'], 300)
+            self.assertTrue(job['RunAtLoad'])
+            self.assertEqual(job['ProgramArguments'][-3:], ['--once', '--ssh', 'quota-host'])
+            self.assertTrue(Path(job['ProgramArguments'][2]).is_file())
+            self.assertEqual(run.call_args.args[0][1], 'bootstrap')
+
 
 class RelayTests(unittest.TestCase):
+    def test_ssh_writer_shares_snapshot_without_public_writes(self):
+        self.start(key=b'a' * 64)
+        with tempfile.TemporaryDirectory(dir='/tmp') as folder:
+            path = folder + '/upload.sock'
+            with LocalWriter(path, self.server.state) as writer:
+                for method, payload, status in [('PUT', example(), 204), ('GET', {}, 403), ('PUT', {}, 400)]:
+                    with socket.socket(socket.AF_UNIX) as conn:
+                        conn.settimeout(2)
+                        conn.connect(path)
+                        body = json.dumps(payload).encode()
+                        conn.sendall(f'{method} {PATH} HTTP/1.0\r\nContent-Length: {len(body)}\r\n\r\n'.encode() + body)
+                        writer.handle_request()
+                        self.assertEqual(int(conn.recv(512).split()[1]), status)
+        self.assertEqual(self.request('PUT', json.dumps(example()))[0], 405)
+        self.assertEqual(json.loads(self.request(auth='Bearer ' + 'a' * 64)[1]), example())
+
     def start(self, **options):
         server = Relay(('127.0.0.1', 0), '127.0.0.1', '127.0.0.1', **options)
         thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
