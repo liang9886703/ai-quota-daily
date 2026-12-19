@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+/build/
+/tasks/
+/quotacheck-*.html
+/quotacheck-*.json
+/config.json
+/.env
+/logs/
+/pending/
+/submitted-to-drive/

@@ -7,7 +7,7 @@ from pathlib import Path
 from render_quota import MARKER, render, snapshot
 
 
-TEMPLATE = Path(__file__).resolve().parents[2] / 'ai-morning-digest/templates/quota-widget.html'
+TEMPLATE = Path(__file__).resolve().parents[1] / 'templates/quota-widget.html'
 STAMP = '2026-12-18T06:30:00+08:00'
 
 

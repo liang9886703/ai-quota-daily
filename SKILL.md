@@ -26,14 +26,14 @@ description: Install, maintain or troubleshoot the independent macOS QuotaCheck 
 
 ## 从额度快照生成 HTML 组件
 
-数据端每天仍只向 Drive 的 `tasks` 写入 `quotacheck-YYYY-MM-DD.json`。仓库只维护一份[基础模板](../ai-morning-digest/templates/quota-widget.html)，不按日期复制到 Drive。组装日报时可调用[本地入口](scripts/render_quota.py)，无需启动采集器、登录账号、联网或调用模型。入口只依赖 Python 3.9+ 标准库。
+数据端每天仍只向 Drive 的 `tasks` 写入 `quotacheck-YYYY-MM-DD.json`。仓库只维护一份[基础模板](templates/quota-widget.html)，不按日期复制到 Drive。组装日报时可调用[本地入口](scripts/render_quota.py)，无需启动采集器、登录账号、联网或调用模型。入口只依赖 Python 3.9+ 标准库。
 
-在仓库根目录执行以下命令，将日期和输入路径换成目标日报对应的值。输入是额度 JSON，晨报正文的 `daily/YYYY-MM-DD.json` 另有用途。
+在独立仓库根目录执行以下命令。从 `song-skills` 使用时，先进入已初始化的 `scheduler/ai-quota-daily` 子模块目录。将日期和输入路径换成目标日报对应的值。输入是额度 JSON，晨报正文的 `daily/YYYY-MM-DD.json` 另有用途。
 
 ```bash
 day=2026-12-18
-python3 scheduler/ai-quota-daily/scripts/render_quota.py \
-  --html scheduler/ai-morning-digest/templates/quota-widget.html \
+python3 scripts/render_quota.py \
+  --html templates/quota-widget.html \
   --json "tasks/quotacheck-${day}.json" \
   --date "$day" \
   --output "build/quotacheck-${day}.html"
@@ -44,7 +44,7 @@ python3 scheduler/ai-quota-daily/scripts/render_quota.py \
 - 五项按周额度的完整重置时间从早到晚排列。时间相同的保持原顺序，缺少完整时间、历史或不可用的项目排在最后。5 小时额度和网页当前用量不参与排序。
 - 外圈表示每周剩余，内圈只显示明确的 5 小时额度。每项下方固定显示周额度的重置时间（北京时间），缺失时显示“未提供”。悬停可查看采集时间、5 小时额度或 Gemini 网页当前用量。历史值仅标注“历史”和原采集时间，不计作当日额度。
 - 页面加载时圆环转一圈。点击组件任意位置或聚焦后按回车、空格可以重播动画，不会重新采集或切换数据。系统开启减少动态效果时跳过动画。
-- 模板内保留唯一的 `__QUOTA_SNAPSHOT__` 占位符。离线回归可运行 `python3 -B scheduler/ai-quota-daily/scripts/test_render_quota.py`。
+- 模板内保留唯一的 `__QUOTA_SNAPSHOT__` 占位符。离线回归可运行 `python3 -B scripts/test_render_quota.py`。
 
 ## 安装与启动
 
