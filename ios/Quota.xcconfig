@@ -1,0 +1,6 @@
+// The provisioning tool can override these values in Local.xcconfig.
+QUOTA_IP = unconfigured.invalid
+QUOTA_PORT = 8443
+QUOTA_BUNDLE = com.example.QuotaCheck
+QUOTA_GROUP = group.$(QUOTA_BUNDLE)
+#include? "Local.xcconfig"

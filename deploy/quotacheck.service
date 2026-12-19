@@ -1,0 +1,20 @@
+[Unit]
+Description=QuotaCheck in-memory snapshot relay
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/quotacheck
+LoadCredential=read-key:/etc/quotacheck/read-key
+ExecStart=/usr/bin/python3 -B /opt/quotacheck/quota_server.py --read-key-file ${CREDENTIALS_DIRECTORY}/read-key
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

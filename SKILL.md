@@ -64,3 +64,7 @@ tail -20 "$state/logs/$(TZ=Asia/Shanghai date +%F).jsonl"
 - `submitted-to-drive/` 表示已写入本机同步目录并读回一致。首次部署、更新和排障时，在云端核对当天同名文件、服务时间和 MD5。若本机已提交但云端缺失，检查 Drive 客户端同步状态。
 - 升级代码时重新运行安装调度命令。更换二进制版本时在新目录执行安装，验证查询后再切换。离线回归执行 `/usr/bin/python3 -B scripts/test_daily_quota.py`。
 - 暂停时依次执行 `launchctl disable "$service"`、`launchctl bootout "$service"`。恢复时重新运行安装调度命令。卸载时暂停后移除 `~/Library/LaunchAgents/com.songskills.quotacheck-daily.plist` 和上述 `Daily` 目录，先确认 `pending/` 没有待交的文件。专用浏览器配置和云端历史独立保存。
+
+## 五分钟私网上报与 iPhone 小组件
+
+单独运行 `scripts/live_quota.py`，不调用每日任务的归档入口。服务端、客户端和小组件的启动参数、地址权限、日常维护及接口字段见 [README 的实时额度服务](README.md#实时额度服务)。公网 HTTPS 8443 仅供 iPhone 带密钥查询，Mac 上传仅通过 Tailscale 2587。日报只读原有每日 JSON。小组件数据中缺失值为 null，服务重启后等待下一次上报。

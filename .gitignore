@@ -8,3 +8,7 @@ __pycache__/
 /logs/
 /pending/
 /submitted-to-drive/
+/ios/Local.xcconfig
+xcuserdata/
+DerivedData/
+*.xcuserstate
