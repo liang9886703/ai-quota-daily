@@ -70,3 +70,7 @@ tail -20 "$state/logs/$(TZ=Asia/Shanghai date +%F).jsonl"
 用 `/usr/bin/python3 -B scripts/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once` 单次采集并从 SSH 标准输入上传，服务端写入本机 Unix 套接字。也可用 `--server "$SERVER_TAILSCALE_IP"` 代替 SSH 参数。需要每五分钟自动上报时将 `--once` 换成 `--install`，使用独立的 `com.songskills.quotacheck-live`。启动、切换、停用和接口字段见 [README 的实时额度服务](README.md#实时额度服务)。
 
 iPhone 通过公网 HTTPS 443 的 `GET /v1/quota` 带只读密钥查询最近五项额度与采集时间。缺失值为 null，服务重启后等待下一次上报。实时任务不写日报，日报只读原有每日 JSON。
+
+## iPhone 开发签名维护
+
+独立的 `com.songskills.quotacheck-renew` 负责续签。用 `scripts/renew_ios.py --install` 配置，运行副本位于 `~/Library/Application Support/QuotaCheck/Renewal/`。到期前 48 小时开始尝试更新，剩余 12 小时内失败时在 Mac 提醒。参数、检查与停用步骤见 [Mac 自动续签](ios/INSTALL.md#mac-自动续签)。续签不调用采集、上传或日报任务。
