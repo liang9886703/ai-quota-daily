@@ -1,4 +1,4 @@
-"""Collect and publish independently of the daily archive, every five minutes."""
+"""Collect and publish a quota snapshot every five minutes."""
 import argparse
 import fcntl
 import json
@@ -6,6 +6,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -13,10 +14,9 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 import quota
-from daily_quota import check
+from quota_snapshot import STATE, check
 from quota_wire import IDS, PATH, PORT, UPLOAD_SOCKET, tail_ip, valid_snapshot
 
-STATE = Path.home() / 'Library/Application Support/QuotaCheck/Daily'
 INTERVAL = 300
 
 
@@ -89,17 +89,24 @@ def publish_ssh(host, identity, data):
 
 
 def install(args):
-    """Install a separate per-user LaunchAgent, reusing the daily collector's tools."""
+    """Install a complete per-user runtime from this checkout."""
     label = 'com.songskills.quotacheck-live'
     domain = f'gui/{os.getuid()}'
-    folder = STATE.parent / 'Live'
+    service = domain + '/' + label
+    folder = STATE / 'Live'
+    runtime = folder / 'runtime'
     plist = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
-    daily = plist.with_name('com.songskills.quotacheck-daily.plist')
-    env = plistlib.loads(daily.read_bytes())['EnvironmentVariables']
+    codex = quota.find_codex()
+    if not codex:
+        raise SystemExit('Install Codex CLI or set QUOTACHECK_CODEX_CLI')
+    source = args.bin_dir.expanduser().resolve() if args.bin_dir else quota.BIN
+    if not args.bin_dir and not source.is_dir():
+        source = runtime / 'bin'
     for name in ('agy', 'grok'):
-        if not os.access(STATE / 'runtime/bin' / name, os.X_OK):
-            raise SystemExit('Install the daily collector first')
-    command = ['/usr/bin/python3', '-B', str(folder / 'live_quota.py'), '--once']
+        if not os.access(source / name, os.X_OK):
+            raise SystemExit('Run bash scripts/install.command first or specify --bin-dir')
+        subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(source / name)], check=True)
+    command = ['/usr/bin/python3', '-B', str(runtime / 'live_quota.py'), '--once']
     if args.ssh:
         command.extend(['--ssh', args.ssh])
         if args.identity:
@@ -107,18 +114,52 @@ def install(args):
     else:
         command.extend(['--server', args.server, '--port', str(args.port)])
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ('quota.py', 'daily_quota.py', 'quota_wire.py', 'live_quota.py'):
-        source = Path(__file__).resolve().with_name(name)
-        if source != folder / name:
-            shutil.copyfile(source, folder / name)
-    plist.write_bytes(plistlib.dumps(dict(
-        Label=label, ProgramArguments=command, WorkingDirectory=str(folder),
-        EnvironmentVariables={k: env[k] for k in ('PATH', 'QUOTACHECK_CODEX_CLI')},
-        RunAtLoad=True, StartInterval=INTERVAL,
-        StandardOutPath=str(folder / 'job.log'), StandardErrorPath=str(folder / 'job-error.log'))))
-    subprocess.run(['/bin/launchctl', 'bootout', domain + '/' + label], stderr=subprocess.DEVNULL)
-    subprocess.run(['/bin/launchctl', 'bootstrap', domain, str(plist)], check=True)
-    print(f'Installed {label} ({INTERVAL}s)')
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    job = dict(Label=label, ProgramArguments=command, WorkingDirectory=str(folder),
+               EnvironmentVariables={'PATH': '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin',
+                                     'QUOTACHECK_CODEX_CLI': codex},
+               RunAtLoad=True, StartInterval=INTERVAL,
+               StandardOutPath=str(folder / 'job.log'), StandardErrorPath=str(folder / 'job-error.log'))
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        stage = Path(tmp)
+        (stage / 'runtime/bin').mkdir(parents=True)
+        for name in ('quota.py', 'quota.command', 'quota_snapshot.py', 'quota_wire.py', 'live_quota.py'):
+            shutil.copy2(Path(__file__).resolve().with_name(name), stage / 'runtime' / name)
+        for name in ('agy', 'grok'):
+            subprocess.run(['/bin/cp', '-cp', str(source / name), str(stage / 'runtime/bin' / name)], check=True)
+        (stage / plist.name).write_bytes(plistlib.dumps(job))
+        with (STATE / 'run.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            register(service, stage, runtime, plist)
+
+
+def register(service, stage, runtime, plist):
+    domain = service.rsplit('/', 1)[0]
+    def ctl(*args, check=True):
+        return subprocess.run(['/bin/launchctl', *args], check=check, capture_output=True)
+    loaded = ctl('print', service, check=False).returncode == 0
+    if loaded:
+        ctl('bootout', service)
+    changed = []
+    try:
+        for dest in (runtime, plist):
+            backup = stage / ('old-' + dest.name)
+            if dest.exists():
+                dest.rename(backup)
+            changed.append((dest, backup))
+            (stage / dest.name).rename(dest)
+        ctl('enable', service)
+        ctl('bootstrap', domain, str(plist))
+    except Exception:
+        for dest, backup in reversed(changed):
+            if dest.exists():
+                dest.rename(stage / dest.name)
+            if backup.exists():
+                backup.rename(dest)
+        if loaded:
+            ctl('bootstrap', domain, str(plist))
+        raise
+    print(f'Installed {service} ({INTERVAL}s)')
 
 
 def main():
@@ -127,6 +168,7 @@ def main():
     target.add_argument('--server', type=tail_ip)
     target.add_argument('--ssh', help='SSH destination, e.g. user@host')
     parser.add_argument('--identity', type=Path, help='SSH private key path')
+    parser.add_argument('--bin-dir', type=Path, help='Directory containing agy and grok')
     parser.add_argument('--port', type=int, default=PORT)
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--once', action='store_true')
@@ -141,8 +183,12 @@ def main():
     if args.install:
         install(args)
         return 0
-    if not all((quota.BIN / name).is_file() for name in ('agy', 'grok')):
-        quota.BIN = STATE / 'runtime/bin'
+    if args.bin_dir:
+        quota.BIN = args.bin_dir.expanduser().resolve()
+    elif not quota.BIN.is_dir():
+        quota.BIN = STATE / 'Live/runtime/bin'
+    if not all(os.access(quota.BIN / name, os.X_OK) for name in ('agy', 'grok')):
+        parser.error('Run bash scripts/install.command or specify --bin-dir')
     STATE.mkdir(parents=True, exist_ok=True)
     while True:
         start = time.monotonic()

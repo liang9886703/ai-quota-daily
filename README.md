@@ -1,23 +1,35 @@
 # QuotaCheck
 
-每天在 Mac 上采集 Codex、Antigravity、Grok 和 Gemini 网页额度，把当天的 JSON 写入 Google Drive 同步目录。查询不发送模型提示词。采集完成后，由下游任务读取当天的 JSON。
+独立部署一套订阅额度小组件。Mac 采集 Codex、Antigravity、Grok 和 Gemini 网页额度，服务器只保留最新快照，iPhone 显示五项额度和采集时间。无需其他仓库，查询不发送模型提示词。
 
-## 采集和维护
+**首次部署从 [DEPLOY.md](DEPLOY.md) 开始。** 按顺序完成 Mac 查询、服务器、SSH 上传、iPhone 装机和可选的自动续签。手机用公网 HTTPS 443 查询，Mac 默认通过 SSH 写入。只取本地数据可以直接执行以下两节。
 
-见 [SKILL.md](SKILL.md)，包括账号登录、定时安装、失败补采、日志检查和 JSON 字段。首次安装采集器需要 Apple 芯片 Mac。已有的 LaunchAgent 使用用户应用支持目录中的运行副本，拉取代码不会自动重装。
+## Mac 采集工具
 
-每日数据文件名为 `quotacheck-YYYY-MM-DD.json`，日期按北京时间计算。请勿提交个人登录数据、额度快照或本机运行文件。
-
-## 从 song-skills 使用
-
-在 [song-skills](https://github.com/liang9886703/song-skills) 根目录运行以下命令，检出父仓库指定的版本。
+需要 Apple 芯片 Mac、系统 Python 3.9+、Chrome 和已登录的官方 Codex CLI。自定义 CLI 路径可先设置 `QUOTACHECK_CODEX_CLI`。在仓库根目录执行。
 
 ```bash
-git submodule update --init --recursive -- scheduler/ai-quota-daily
-cd scheduler/ai-quota-daily
+bash scripts/install.command
+./scripts/quota.command login agy
+./scripts/quota.command login grok
+./scripts/quota.command login gemini
+./scripts/quota.command
 ```
 
-两个私有仓库均需要读取权限。修改本项目时先将改动提交到本仓库的 `main`，再在父仓库提交更新后的子模块指针。
+已有 scripts/bin 可跳过安装。安装器校验下载的 agy 和 grok 的哈希、签名。用户自行完成各项登录，Gemini 显示用量页后用 ⌘Q 退出专用 Chrome。Codex 需登录时执行 `codex login`。逐项诊断用 `./scripts/quota.command codex agy grok gemini` 的任意子集。不要把账号、密钥、签名或真实快照提交到版本库。
+
+## 通用 JSON 组件
+
+```bash
+umask 077
+/usr/bin/python3 -B scripts/quota_snapshot.py > snapshot.json
+```
+
+标准输出是 UTF-8 JSON。至少一个来源成功返回 0，全部失败时仍输出带错误状态的 JSON 并返回 1。程序不决定存储位置。需要复用代码时，将本仓库 scripts 加入 Python 模块路径，调用 `quota_snapshot.collect()`，用 `quota_snapshot.encode(result)` 得到 UTF-8 字节。调用方可传入 `providers`、已有 `report` 和备用的 `fallback` 结果映射实现局部重查。并发调用方应与命令行一样锁住 `quota_snapshot.STATE / 'run.lock'`。
+
+- `schema_version=2`，`date` 和 `collected_at` 按北京时间记录。顶层 `status` 为 complete、partial 或 unavailable。
+- `results` 包含 codex、antigravity、grok、gemini_web。按各项 `status`、`stale`、`collected_at` 判断有效性。每个窗口有 label、remaining_percent、used_percent、reset_at。0 是有效读数，未知重置时间为 null。
+- 手机接口使用下文的精简结构。每个来源独立查询，瞬时错误会在 3 秒后重试一次。
 
 ## 离线测试
 
@@ -27,7 +39,7 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
 ## 实时额度服务
 
-每日归档、实时上报和手机查询互相独立。服务端使用 Python 标准库，单进程、单线程，只保存内存里的最新快照。服务重启会清空数据，下一次上报才恢复。
+服务端使用 Python 标准库，单进程、单线程，只保存内存里的最新快照。服务重启会清空数据，下一次上报才恢复。
 
 ### iPhone 只读查询路径
 
@@ -57,16 +69,16 @@ python3 scripts/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587
 
 ### 实时任务维护
 
-- 两种传输方式都支持 `--once` 单次上报。省略时在前台每 300 秒采集一次。退出码 0 表示已上报，1 表示失败，2 表示采集锁忙。每日任务占锁时跳过本轮，上传前释放锁。失败不排队，下一轮重新采集。Mac 休眠或离线期间不会更新。
-- 需要登录后自动上报时，先安装每日采集器，再给实时命令加 `--install` 并去掉 `--once`。这会立即运行一次，随后由独立 LaunchAgent 每 300 秒调用一次。切换传输方式或升级时重新安装即可。运行副本和日志在 `~/Library/Application Support/QuotaCheck/Live/`。配置只保存 SSH 目标和密钥路径，勿把私钥写进参数或仓库。
+- 两种传输方式都支持 `--once` 单次上报。省略时在前台每 300 秒采集一次。退出码 0 表示已上报，1 表示失败，2 表示采集锁忙。其他采集占锁时跳过本轮，上传前释放锁。失败不排队，下一轮重新采集。Mac 休眠或离线期间不会更新。
+- 需要登录后自动上报时，完成上方 Mac 采集工具安装后，给实时命令加 `--install` 并去掉 `--once`。这会立即运行一次，随后由独立 LaunchAgent 每 300 秒调用一次。切换传输方式或升级时重新安装即可。运行副本和日志在 `~/Library/Application Support/QuotaCheck/Live/`。配置只保存 SSH 目标和密钥路径，勿把私钥写进参数或仓库。
 - 用 `launchctl print "gui/$(id -u)/com.songskills.quotacheck-live"` 核对运行状态，查看 Live 目录的 `job.log` 和 `job-error.log` 排查失败。用 `launchctl bootout "gui/$(id -u)/com.songskills.quotacheck-live"` 停止当前会话的任务。若不再使用，同时移走 `~/Library/LaunchAgents/com.songskills.quotacheck-live.plist`，以免下次登录重新启动。
-- Mac 优先用 `scripts/bin` 的 agy 和 grok，缺失时取每日任务的 `~/Library/Application Support/QuotaCheck/Daily/runtime/bin`。Codex 可用 `QUOTACHECK_CODEX_CLI` 指定。Gemini Web 每轮会启动无头 Chrome。采集只查询使用量，不发送模型对话。
+- 安装器优先用 `scripts/bin` 下的 agy 和 grok，升级时也可复用 Live/runtime/bin。已有工具用 `--bin-dir "/工具目录"` 指定。安装后独立运行于 Live/runtime。Codex 可用 `QUOTACHECK_CODEX_CLI` 指定。Gemini Web 每轮会启动无头 Chrome。采集只查询使用量，不发送模型对话。
 
 ### 接口
 
 `PUT /v1/quota` 限 Mac，接收最多 8192 字节的 UTF-8 JSON，成功返回 204。无效数据返回 400，原快照不变。`GET /v1/quota` 在公网 443 上需只读密钥，返回 200 和最新快照。来源不符返回 403。单线程服务重启后返回 `{"collectedAt":null,"items":[]}`，直至下一次上报。
 
-每次上报含 Unix 秒时间戳 `collectedAt` 和 `items` 数组。数组包含 `codex`、`claude`、`grok`、`antigravity`、`web` 各一项。每项含 `id`、周剩余 `week`、周重置 Unix 秒 `resetAt`、5 小时剩余 `fiveHour`、网页当前剩余 `current`。百分比范围 0–100，缺失或采集失败为 null，0 表示已用尽。不会上传账号、原始网页、登录凭证或日报文件。
+每次上报含 Unix 秒时间戳 `collectedAt` 和 `items` 数组。数组包含 `codex`、`claude`、`grok`、`antigravity`、`web` 各一项。每项含 `id`、周剩余 `week`、周重置 Unix 秒 `resetAt`、5 小时剩余 `fiveHour`、网页当前剩余 `current`。百分比范围 0–100，缺失或采集失败为 null，0 表示已用尽。不会上传账号、原始网页、登录凭证或原始文件。
 
 在 Mac 上用同一份 Python 样本验证 Swift 解析和地址校验。
 

@@ -44,7 +44,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(ag['week'], 44)
         self.assertEqual((web['week'], web['current'], web['fiveHour']), (96, 93, None))
 
-    def test_daily_lock_and_no_archive(self):
+    def test_shared_lock_and_no_archive(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(live, 'check', return_value=([], [])) as check:
             state = Path(folder)
             with (state / 'run.lock').open('a') as lock:
@@ -56,7 +56,7 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(list(state.iterdir()), [state / 'run.lock'])
 
     def test_poll_interval(self):
-        with patch('sys.argv', ['live', '--server', '100.64.0.1']), \
+        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--server', '100.64.0.1']), \
                 patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()), \
                 patch.object(live, 'publish', side_effect=OSError), \
                 patch.object(live.time, 'monotonic', side_effect=[0, 19]), \
@@ -68,7 +68,7 @@ class LiveTests(unittest.TestCase):
     @patch('live_quota.subprocess.run')
     def test_ssh_upload(self, run):
         run.return_value.stdout = b'204'
-        with patch('sys.argv', ['live', '--ssh', 'quota-host', '--identity', '/tmp/test key', '--once']), \
+        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--identity', '/tmp/test key', '--once']), \
                 patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()):
             self.assertEqual(live.main(), 0)
         args = run.call_args.args[0]
@@ -84,32 +84,32 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
 
     def test_ssh_timeout(self):
-        with patch('sys.argv', ['live', '--ssh', 'quota-host', '--once']), \
+        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--once']), \
                 patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()), \
                 patch.object(live, 'publish_ssh', side_effect=subprocess.TimeoutExpired('ssh', 25)):
             self.assertEqual(live.main(), 1)
 
-    def test_install_isolated_from_daily(self):
+    def test_standalone_install(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(live.subprocess, 'run') as run, \
                 patch('sys.argv', ['live', '--ssh', 'quota-host', '--install']), \
                 patch.object(Path, 'home', return_value=Path(temp)), \
-                patch.object(live, 'STATE', Path(temp) / 'Daily'):
-            agents = Path(temp) / 'Library/LaunchAgents'
-            agents.mkdir(parents=True)
-            daily = agents / 'com.songskills.quotacheck-daily.plist'
-            original = plistlib.dumps({'EnvironmentVariables': {'PATH': '/bin', 'QUOTACHECK_CODEX_CLI': '/codex'}})
-            daily.write_bytes(original)
-            tools = live.STATE / 'runtime/bin'
-            tools.mkdir(parents=True)
+                patch.object(live.quota, 'find_codex', return_value='/test/codex'), \
+                patch.object(live.quota, 'BIN', Path(temp) / 'tools'), \
+                patch.object(live, 'STATE', Path(temp) / 'QuotaCheck'):
+            live.quota.BIN.mkdir()
             for name in ('agy', 'grok'):
-                (tools / name).touch(mode=0o700)
+                (live.quota.BIN / name).touch(mode=0o700)
             self.assertEqual(live.main(), 0)
-            self.assertEqual(daily.read_bytes(), original)
+            agents = Path(temp) / 'Library/LaunchAgents'
             job = plistlib.loads((agents / 'com.songskills.quotacheck-live.plist').read_bytes())
+            self.assertEqual(len(list(agents.iterdir())), 1)
+            self.assertEqual(job['EnvironmentVariables']['QUOTACHECK_CODEX_CLI'], '/test/codex')
             self.assertEqual(job['StartInterval'], 300)
             self.assertTrue(job['RunAtLoad'])
             self.assertEqual(job['ProgramArguments'][-3:], ['--once', '--ssh', 'quota-host'])
-            self.assertTrue(Path(job['ProgramArguments'][2]).is_file())
+            path = Path(job['ProgramArguments'][2])
+            self.assertTrue(path.is_file())
+            self.assertTrue(path.with_name('quota_snapshot.py').is_file())
             self.assertEqual(run.call_args.args[0][1], 'bootstrap')
 
 

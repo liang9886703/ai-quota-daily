@@ -3,15 +3,36 @@
 这是用于自签安装的 Xcode 工程，包含主 App 和中号 WidgetKit 扩展，适用于 iOS 17 及以上。
 
 1. 在 Mac 上用完整 Xcode 打开 `QuotaCheck.xcodeproj`。选择 QuotaCheck scheme。
-2. 私人分发包内已附 `Local.xcconfig`。若从 GitHub 检出，请在本目录新建该文件，填写 `QUOTA_IP = 服务器公网IPv4` 和 `QUOTA_BUNDLE = 自己唯一的BundleID`，HTTPS 使用默认端口 443。不要填写密钥。
+2. 在 `ios/Local.xcconfig` 里设置 `QUOTA_IP`（只填公网 IPv4）、`QUOTA_BUNDLE`（唯一 Bundle ID）和 `DEVELOPMENT_TEAM`（团队 ID）。文件由 Git 忽略，不能填写密钥。HTTPS 使用默认端口 443。
 3. 在 Xcode 的 Settings → Accounts 登录 Apple ID。两个 target 的 Signing & Capabilities 都选择同一 Team，启用自动签名并勾选同一个 App Group（默认 group. 加上 QUOTA_BUNDLE）。如 ID 已被占用，修改 Local.xcconfig 里的 QUOTA_BUNDLE 并重新确认两个 target。
 4. 连接 iPhone，按系统提示信任电脑、启用开发者模式。在 Xcode 选择该 iPhone，按 ⌘R 安装并打开主 App。
-5. 展开“设置只读密钥”，从本机单独保存的只读密钥文件复制 64 位内容并保存。确认地址为预期的公网 IP、HTTPS 默认端口 443 和路径 /v1/quota。请勿把密钥发送到聊天或提交到仓库。
+5. 若提示未受信任，在手机「设置 → 通用 → VPN 与设备管理」核对自己的开发者和 App 后信任。打开 App，确认地址为预期的公网 IP、HTTPS 默认端口 443 和路径 /v1/quota，展开“设置只读密钥”，由用户填入服务器 `/etc/quotacheck/read-key` 对应的 64 位内容并保存。请勿把密钥发送到聊天或提交到仓库。
 6. 长按 iPhone 主屏幕添加“订阅额度”中号组件。“等待 Mac 上报”表示查询成功但服务器暂无快照。“无读取权限”请检查密钥。“连接失败”请核对公网地址、路径和证书。
 
 正常情况下申请每 30 分钟刷新，空数据或错误时申请每 15 分钟刷新，具体由 iOS 调度。App 和小组件都只自动查询。上次更新显示 Mac 采集时的北京时间。断网时标示离线缓存，收到空快照时清空历史值。
 
 外圈为周额度，内圈为 5 小时额度，Web 当前剩余单列。按周额度重置时间排序，重置时间未知的排在最后。
+
+## 命令行装机
+
+以下方式可代替图形界面的构建安装，并明确保留自动续签需要的路径。先完成账号登录、配置文件和设备配对。在仓库根目录执行，按设备列表设置 IPHONE_UDID。使用 xctrace 显示的设备 UDID。Xcode 若提示平台缺失，先在设置的 Components 中安装对应 iOS 平台。
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcrun xctrace list devices
+export IPHONE_UDID="替换为真机UDID"
+export CONFIGURED_IOS_DIRECTORY="$PWD/ios"
+build_dir=$(mktemp -d)
+xcodebuild -project ios/QuotaCheck.xcodeproj -scheme QuotaCheck -configuration Debug \
+  -destination "platform=iOS,id=$IPHONE_UDID" -derivedDataPath "$build_dir" \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+export INSTALLED_QUOTACHECK_APP="$build_dir/Build/Products/Debug-iphoneos/QuotaCheck.app"
+codesign --verify --deep --strict "$INSTALLED_QUOTACHECK_APP"
+xcrun devicectl device install app --device "$IPHONE_UDID" "$INSTALLED_QUOTACHECK_APP"
+xcrun devicectl device info apps --device "$IPHONE_UDID" --bundle-id "$(plutil -extract CFBundleIdentifier raw -o - "$INSTALLED_QUOTACHECK_APP/Info.plist")"
+```
+
+核对结果后完成上方第 5、6 步。需要续签时留在同一个终端执行下一节。
 
 ## Mac 自动续签
 
