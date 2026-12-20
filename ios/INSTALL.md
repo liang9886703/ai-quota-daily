@@ -34,6 +34,8 @@ Xcode 默认可复用[本地描述文件](https://developer.apple.com/help/accou
 
 ### 检查和维护
 
+在 iPhone 上打开「订阅额度」，查看「只读服务」下方的版本和构建号。成功续签会递增构建号，版本号可以保持不变。再检查 App 能否显示最新额度以及主屏幕小组件是否仍在。采集时间与签名到期时间彼此独立，到期时间在 Mac 的续签日志中核对。
+
 ```bash
 base="$HOME/Library/Application Support/QuotaCheck/Renewal"
 job="gui/$(id -u)/com.songskills.quotacheck-renew"

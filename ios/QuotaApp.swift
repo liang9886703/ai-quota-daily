@@ -25,6 +25,8 @@ private struct Home: View {
                 }
                 Section("只读服务") {
                     Text(QuotaAPI.url?.absoluteString ?? "尚未配置服务地址").font(.caption.monospaced())
+                    Text("版本 \(QuotaAPI.setting("CFBundleShortVersionString")) · 构建 \(QuotaAPI.setting("CFBundleVersion"))")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 DisclosureGroup(QuotaAPI.readKey() == nil ? "设置只读密钥" : "更换只读密钥") {
                     SecureField("粘贴 64 位密钥", text: $key)
