@@ -97,14 +97,30 @@ def publish_ssh(host, identity, data):
         raise HTTPException('Unexpected SSH upload response')
 
 
+def live_label(agents, runtime):
+    """Reuse an existing job for this runtime, even if its label predates the standalone app."""
+    default = 'local.quotacheck-live'
+    matches = []
+    for path in agents.glob('*.quotacheck-live.plist'):
+        job = plistlib.loads(path.read_bytes())
+        if job.get('Label') == path.stem and str(runtime / 'live_quota.py') in job.get('ProgramArguments', []):
+            matches.append(path.stem)
+        elif path.stem == default:
+            raise SystemExit('LaunchAgent name is in use by another runtime')
+    if len(matches) > 1:
+        raise SystemExit('Multiple LaunchAgents reference this QuotaCheck runtime')
+    return matches[0] if matches else default
+
+
 def install(args):
     """Install a complete per-user runtime from this checkout."""
-    label = 'com.songskills.quotacheck-live'
-    domain = f'gui/{os.getuid()}'
-    service = domain + '/' + label
     folder = STATE / 'Live'
     runtime = folder / 'runtime'
-    plist = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
+    agents = Path.home() / 'Library/LaunchAgents'
+    label = live_label(agents, runtime)
+    domain = f'gui/{os.getuid()}'
+    service = domain + '/' + label
+    plist = agents / (label + '.plist')
     codex = quota.find_codex()
     if not codex:
         raise SystemExit('Install Codex CLI or set QUOTACHECK_CODEX_CLI')

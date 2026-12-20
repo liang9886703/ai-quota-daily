@@ -4,6 +4,7 @@ __pycache__/
 /tasks/
 /quotacheck-*.json
 /config.json
+personal.json
 /snapshot.json
 /.env
 /logs/

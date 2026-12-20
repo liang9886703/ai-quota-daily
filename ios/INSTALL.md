@@ -66,9 +66,12 @@ Xcode 默认可复用[本地描述文件](https://developer.apple.com/help/accou
 
 在 iPhone 上打开「订阅额度」，查看「只读服务」下方的版本和构建号。成功续签会递增构建号，版本号可以保持不变。再检查 App 能否显示最新额度以及主屏幕小组件是否仍在。采集时间与签名到期时间彼此独立，到期时间在 Mac 的续签日志中核对。
 
+旧安装先用 `launchctl list | grep -F .quotacheck-renew` 查看已有任务名，替换下方的 `label`。
+
 ```bash
 base="$HOME/Library/Application Support/QuotaCheck/Renewal"
-job="gui/$(id -u)/com.songskills.quotacheck-renew"
+label=local.quotacheck-renew
+job="gui/$(id -u)/$label"
 launchctl print "$job"
 tail -20 "$base/job.log" "$base/error.log"
 /usr/bin/python3 -B "$base/renew_ios.py" --preflight
@@ -77,4 +80,4 @@ tail -20 "$base/job.log" "$base/error.log"
 
 `--preflight` 只检查连接、构建和签名，不安装。`--check` 立即检查，仍遵守 48 小时限制。出现 `retry` 时先解锁手机、用数据线连接并检查 Xcode 账号及设备状态。若手机上的版本已改变，任务会停止覆盖。换机或手动升级 App 时先停用任务，备份并移走原运行目录与 plist，再用新装机包重新执行安装步骤。
 
-暂停用 `launchctl disable "$job"` 后执行 `launchctl bootout "$job"`。恢复用 `launchctl enable "$job"` 后执行 `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.songskills.quotacheck-renew.plist"`。请在构建和安装结束后再停用任务。
+暂停用 `launchctl disable "$job"` 后执行 `launchctl bootout "$job"`。恢复用 `launchctl enable "$job"` 后执行 `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"`。请在构建和安装结束后再停用任务。

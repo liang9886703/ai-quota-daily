@@ -17,7 +17,7 @@ from pathlib import Path
 
 HOME = Path.home()
 ROOT = HOME / 'Library/Application Support/QuotaCheck/Renewal'
-LABEL = 'com.songskills.quotacheck-renew'
+LABEL = 'local.quotacheck-renew'
 PLIST = HOME / 'Library/LaunchAgents' / (LABEL + '.plist')
 HOUR = 3600
 WINDOW = 48 * HOUR

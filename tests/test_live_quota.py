@@ -89,6 +89,26 @@ class LiveTests(unittest.TestCase):
                 patch.object(live, 'publish_ssh', side_effect=subprocess.TimeoutExpired('ssh', 25)):
             self.assertEqual(live.main(), 1)
 
+    def test_reuse_only_the_matching_installed_agent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            agents = Path(tmp)
+            runtime = agents / 'runtime'
+            def add(label, path):
+                job = dict(Label=label, ProgramArguments=['python3', '-B', str(path / 'live_quota.py')])
+                (agents / (label + '.plist')).write_bytes(plistlib.dumps(job))
+
+            add('other.quotacheck-live', agents / 'other')
+            self.assertEqual(live.live_label(agents, runtime), 'local.quotacheck-live')
+            add('local.quotacheck-live', agents / 'other')
+            with self.assertRaises(SystemExit):
+                live.live_label(agents, runtime)
+            (agents / 'local.quotacheck-live.plist').unlink()
+            add('legacy.quotacheck-live', runtime)
+            self.assertEqual(live.live_label(agents, runtime), 'legacy.quotacheck-live')
+            add('local.quotacheck-live', runtime)
+            with self.assertRaises(SystemExit):
+                live.live_label(agents, runtime)
+
     def test_standalone_install(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(live.subprocess, 'run') as run, \
                 patch('sys.argv', ['live', '--ssh', 'quota-host', '--install']), \
@@ -101,7 +121,7 @@ class LiveTests(unittest.TestCase):
                 (live.quota.BIN / name).touch(mode=0o700)
             self.assertEqual(live.main(), 0)
             agents = Path(temp) / 'Library/LaunchAgents'
-            job = plistlib.loads((agents / 'com.songskills.quotacheck-live.plist').read_bytes())
+            job = plistlib.loads((agents / 'local.quotacheck-live.plist').read_bytes())
             self.assertEqual(len(list(agents.iterdir())), 1)
             self.assertEqual(job['EnvironmentVariables']['QUOTACHECK_CODEX_CLI'], '/test/codex')
             self.assertEqual(job['StartInterval'], 300)

@@ -143,14 +143,17 @@ python3 -B client/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587 --on
 
 SSH 和 Tailscale 均支持 `--once` 单次运行，省略时在前台每 300 秒采集。退出码 0 表示上传成功，1 表示失败，2 表示锁忙跳过。失败不排队。将 `--once` 换成 `--install` 可注册当前用户的 LaunchAgent，登录时立即执行，此后每 300 秒运行。升级或切换传输方式时重新执行 `--install`，可用 `--bin-dir` 指定已有的 agy 和 Grok 工具目录。
 
+升级时会沿用同一运行目录的已有任务名。旧安装先用 `launchctl list | grep -F .quotacheck-live` 查看实际名称，替换下方的 `label`。
+
 ```bash
-service="gui/$(id -u)/com.songskills.quotacheck-live"
+label=local.quotacheck-live
+service="gui/$(id -u)/$label"
 base="$HOME/Library/Application Support/QuotaCheck/Live"
 launchctl print "$service"
 tail -n 5 "$base/job.log" "$base/job-error.log"
 ```
 
-`Live/runtime` 是运行副本。`launchctl bootout "$service"` 可停止本次登录会话的任务。若以后也要停用，再移走 `~/Library/LaunchAgents/com.songskills.quotacheck-live.plist`。旧版从 `scripts/bin` 安装的用户可以把已验证的两项工具迁到 `collector/bin`。原有运行副本无需移动。
+`Live/runtime` 是运行副本。`launchctl bootout "$service"` 可停止本次登录会话的任务。若以后也要停用，再移走 `~/Library/LaunchAgents/$label.plist`。旧版从 `scripts/bin` 安装的用户可以把已验证的两项工具迁到 `collector/bin`。原有运行副本无需移动。
 
 ## 离线测试
 

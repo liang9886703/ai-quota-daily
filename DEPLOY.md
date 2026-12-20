@@ -61,12 +61,13 @@ ssh-keygen -lf "$SSH_KEY_PATH.pub"
 restrict,command="/usr/bin/curl -q --noproxy '*' --unix-socket /run/quotacheck/upload.sock -fsS --max-time 10 -o /dev/null -w '%{http_code}' -X PUT --data-binary @- http://localhost/v1/quota" ssh-ed25519 REPLACE_WITH_PUBLIC_KEY quotacheck-live-upload-only
 ```
 
-第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。
+第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。已有任务升级时，下面的 `label` 应使用安装命令输出的实际任务名。
 
 ```bash
 /usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
 /usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --install
-launchctl print "gui/$(id -u)/com.songskills.quotacheck-live"
+label=local.quotacheck-live
+launchctl print "gui/$(id -u)/$label"
 tail -5 "$HOME/Library/Application Support/QuotaCheck/Live/job.log"
 ```
 
