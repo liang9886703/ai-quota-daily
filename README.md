@@ -1,89 +1,164 @@
-# QuotaCheck
+# QuotaCheck · AI 订阅额度
 
-独立部署一套订阅额度小组件。Mac 采集 Codex、Antigravity、Grok 和 Gemini 网页额度，服务器只保留最新快照，iPhone 显示五项额度和采集时间。无需其他仓库，查询不发送模型提示词。
+一次查看五项订阅额度，按**周额度最早重置的时间**排序。开始一项长任务前，先看哪组额度快要重置，再看它的 5 小时额度是否够用。Mac 读取已有账号的用量信息，查询过程不向模型发送提示词。
 
-**首次部署从 [DEPLOY.md](DEPLOY.md) 开始。** 按顺序完成 Mac 查询、服务器、SSH 上传、iPhone 装机和可选的自动续签。手机用公网 HTTPS 443 查询，Mac 默认通过 SSH 写入。只取本地数据可以直接执行以下两节。
+[采集源码](collector/quota.py) · [JSON 入口](collector/quota_snapshot.py) · [HTML 模板](web/quota-widget.html) · [渲染脚本](web/render_quota.py) · [手机端部署](DEPLOY.md) · [Agent 操作指南](SKILL.md)
+
+### iPhone 桌面小组件
+
+<p>
+  <img src="docs/images/iphone-widget-light.png" width="362" alt="中号浅色小组件，五项周额度按重置时间排列">
+  <img src="docs/images/iphone-widget-dark.png" width="362" alt="中号深色小组件，右上角标注上次更新时间">
+</p>
+
+### 网页小组件
+
+<img src="docs/images/web-widget.png" width="744" alt="网页上的五个分段圆环，下方标出每项周额度的重置时间">
+
+两种组件使用同一份[虚构数据](examples/snapshot.json)。手机图由 [SwiftUI 视图](ios/Dashboard.swift) 渲染，网页图来自[可直接打开的示例 HTML](examples/quota.html)。
+
+- **外圈和数字**显示本周剩余百分比，浅色内圈表示 5 小时剩余。来源未提供 5 小时窗口时只画外圈。
+- **下方时间**是周额度重置时间，统一按北京时间显示。图中的 Codex 剩余 72%，最早于 04/09 13:00 重置。未知时间排在最后。
+- **Gemini Web** 的周剩余为 66%，当前窗口剩余为 82%。后者单独显示在手机右下角，网页上悬停可见。`0%` 表示已用尽，缺失值不按零处理。
+
+## 选一种用法
+
+| 目标 | 需要准备 | 从这里开始 |
+| --- | --- | --- |
+| 先看效果 | 浏览器 | 克隆后打开 `examples/quota.html` |
+| 在终端查询或导出 JSON | Apple 芯片 Mac 和各平台账号 | [安装采集工具](#mac-采集工具) |
+| 给已有网页嵌入组件 | Python 3.9+、一份额度 JSON | [生成 HTML](#生成-html) |
+| 在外面用 iPhone 查看 | 采集 Mac、Linux 服务器、Xcode、iOS 17+ | [部署手机端](#部署手机端) |
+
+```bash
+git clone https://github.com/liang9886703/ai-quota-daily.git
+cd ai-quota-daily
+open examples/quota.html
+```
+
+以下命令均从仓库根目录运行。仅预览或渲染已有 JSON 时，无需安装采集工具或连接服务器。
 
 ## Mac 采集工具
 
-需要 Apple 芯片 Mac、系统 Python 3.9+、Chrome 和已登录的官方 Codex CLI。自定义 CLI 路径可先设置 `QUOTACHECK_CODEX_CLI`。在仓库根目录执行。
+需要系统 Python 3.9+、Google Chrome 和官方 Codex CLI。已有 Codex 登录可跳过 `codex login`。若 CLI 不在 PATH 中，先设置 `QUOTACHECK_CODEX_CLI` 为可执行文件的绝对路径。
 
 ```bash
-bash scripts/install.command
-./scripts/quota.command login agy
-./scripts/quota.command login grok
-./scripts/quota.command login gemini
-./scripts/quota.command
+bash collector/install.command
+codex login
+./collector/quota.command login agy
+./collector/quota.command login grok
+./collector/quota.command login gemini
 ```
 
-已有 scripts/bin 可跳过安装。安装器校验下载的 agy 和 grok 的哈希、签名。用户自行完成各项登录，Gemini 显示用量页后用 ⌘Q 退出专用 Chrome。Codex 需登录时执行 `codex login`。逐项诊断用 `./scripts/quota.command codex agy grok gemini` 的任意子集。不要把账号、密钥、签名或真实快照提交到版本库。
+安装器下载并校验 agy 和 Grok CLI。已有 `collector/bin` 可跳过安装。逐项完成登录，看到 Gemini 用量页后按 ⌘Q 退出专用 Chrome，再运行查询。
+
+```bash
+./collector/quota.command
+umask 077
+/usr/bin/python3 -B collector/quota_snapshot.py > snapshot.json
+```
+
+第一条命令在终端显示各来源的读数，最后一条会重新采集并写出一份[标准 JSON](examples/snapshot.json)。只需要 JSON 时可直接执行最后两行。浏览器登录资料、命令行凭据、真实快照和生成的个人网页均应留在本机。
+
+| 来源 | 读取方式 | 组件显示 | 单项排查 |
+| --- | --- | --- | --- |
+| Codex | 官方 CLI 的 `account/rateLimits/read` | Codex | `./collector/quota.command codex` |
+| Antigravity | `agy usage --json` | Claude/GPT、Antigravity 两组 | `./collector/quota.command agy` |
+| Grok | `grok usage --json` | Grok | `./collector/quota.command grok` |
+| Gemini 网页 | 专用无头 Chrome 读取用量页 | Gemini Web | `./collector/quota.command gemini` |
+
+终端里 Gemini 网页显示原始已用比例，JSON 同时给出已用和剩余值。遇到 `auth` 重新登录对应来源，`chrome_in_use` 先退出专用 Chrome，`page_incomplete` 检查用量页能否完整加载。
+
+## 生成 HTML
+
+[渲染器](web/render_quota.py) 把数据写进[基础模板](web/quota-widget.html)，生成可离线使用的单文件页面。先用示例验证，再将 `--json` 换成本机生成的 `snapshot.json`。
+
+```bash
+python3 -B web/render_quota.py \
+  --html web/quota-widget.html \
+  --json examples/snapshot.json \
+  --output build/quota.html
+open build/quota.html
+```
+
+省略 `--output` 时生成 `quotacheck-YYYY-MM-DD.html`。可加 `--date YYYY-MM-DD` 核对快照日期。输入错误时返回非零退出码，保留已有输出。网页只展示生成时的数据，更新时重新渲染即可。
+
+把生成的文件放在宿主页面旁边，引入下面的 iframe。默认深色，示例使用浅色。宽度不超过 580 px 时自动切换为五行进度条。加载或点击组件时圆环转一圈，不会重新查询额度。
+
+```html
+<iframe title="剩余额度" src="./quota.html?theme=light" sandbox="allow-scripts"
+        style="display:block;width:100%;max-width:720px;height:174px;border:0"></iframe>
+```
+
+## 部署手机端
+
+```text
+Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀──HTTPS GET── iPhone
+                                       只保留最新一份
+```
+
+[从零部署手册](DEPLOY.md) 包含全部命令。按顺序验收每一段，先确认上报成功，再配置手机。
+
+| 步骤 | 操作 | 验收 |
+| --- | --- | --- |
+| 1. 本地采集 | 按上文登录四个来源 | `snapshot.json` 的 `status` 为 `complete` |
+| 2. [部署服务](DEPLOY.md#2-部署中转服务) | 在 Linux 安装 [Python 服务](server/quota_server.py) 和 [systemd 单元](server/quotacheck.service)，在现有 HTTPS 443 站点引入 [Nginx 配置](server/quotacheck.nginx) | 服务处于 active，存在 `/run/quotacheck/upload.sock` |
+| 3. [配置上报](DEPLOY.md#3-配置受限-ssh-上传) | 给 Mac 配置受限 SSH 公钥，运行 [客户端](client/live_quota.py) 的 `--once`，再执行 `--install` | 日志出现 `uploaded`，下一轮采集时间推进 |
+| 4. [核对接口](DEPLOY.md#4-验收只读接口) | 用覆盖公网 IPv4 的可信证书提供 `GET /v1/quota` | 匿名读取 403，公网写入 405，携带只读密钥读取 200 |
+| 5. [安装 App](ios/INSTALL.md) | 打开 [Xcode 工程](ios/QuotaCheck.xcodeproj)，配置 IP、Bundle ID、Team 和共享组。连接手机按 ⌘R，打开 App 输入只读密钥 | 主屏幕添加「订阅额度」中号组件，核对上次更新时间 |
+| 6. [可选自动续签](ios/INSTALL.md#mac-自动续签) | 已配对的 Mac 通过 USB 或局域网执行 [续签脚本](ios/renew_ios.py) | 核对两份描述文件有效期和设备构建号 |
+
+手机可通过蜂窝网络或 Wi-Fi 查询。WidgetKit 正常时申请 30 分钟后刷新，数据为空或出错时申请 15 分钟后刷新，实际时间由 iOS 决定。右上角显示 **Mac 采集时间**。手机只读，点击不会触发 Mac 采集。
+
+| 手机提示 | 含义与处理 |
+| --- | --- |
+| 等待 Mac 上报 | 服务刚启动或尚未收到数据，查看上报日志 |
+| 数据较旧 | 手机查询时快照已超过 15 分钟，检查 Mac 是否休眠或离线 |
+| 离线缓存 | 网络请求失败，仍显示上次成功的数据，检查网络和证书 |
+| 无读取权限 | 在 App 中核对服务器地址和只读密钥 |
 
 ## 通用 JSON 组件
 
-```bash
-umask 077
-/usr/bin/python3 -B scripts/quota_snapshot.py > snapshot.json
-```
+[完整快照](collector/quota_snapshot.py) 与[手机接口](server/quota_wire.py)面向不同用途。网页读取完整快照，手机只接收精简后的五项数值和时间。
 
-标准输出是 UTF-8 JSON。至少一个来源成功返回 0，全部失败时仍输出带错误状态的 JSON 并返回 1。程序不决定存储位置。需要复用代码时，将本仓库 scripts 加入 Python 模块路径，调用 `quota_snapshot.collect()`，用 `quota_snapshot.encode(result)` 得到 UTF-8 字节。调用方可传入 `providers`、已有 `report` 和备用的 `fallback` 结果映射实现局部重查。并发调用方应与命令行一样锁住 `quota_snapshot.STATE / 'run.lock'`。
+- **完整快照**使用 UTF-8，`schema_version=2`。`date`、`collected_at` 按北京时间记录。`status` 为 `complete`、`partial` 或 `unavailable`。至少一个来源成功时命令返回 0，全部失败时仍输出 JSON 并返回 1。
+- **各来源**在 `results` 下，键为 `codex`、`antigravity`、`grok`、`gemini_web`。核对各自的 `status`、`stale` 和 `collected_at`。`windows[]` 包含 `label`、`remaining_percent`、`used_percent` 和带时区的 `reset_at`。未知重置时间为 `null`。
+- **Python 调用**将 `collector/` 加入模块路径，调用 `quota_snapshot.collect()` 和 `quota_snapshot.encode(report)`。局部重查可传 `providers`、`report` 和 `fallback`。并发任务共用 `quota_snapshot.STATE / 'run.lock'` 排他锁。网络、TLS、超时或网页不完整时，单次采集等待 3 秒后重试一次。
 
-- `schema_version=2`，`date` 和 `collected_at` 按北京时间记录。顶层 `status` 为 complete、partial 或 unavailable。
-- `results` 包含 codex、antigravity、grok、gemini_web。按各项 `status`、`stale`、`collected_at` 判断有效性。每个窗口有 label、remaining_percent、used_percent、reset_at。0 是有效读数，未知重置时间为 null。
-- 手机接口使用下文的精简结构。每个来源独立查询，瞬时错误会在 3 秒后重试一次。
+### 接口
 
-## 离线测试
+单线程服务仅在内存保存最新快照。Mac 通过 SSH 向私有 Unix 套接字提交 `PUT /v1/quota`，最多 8192 字节。成功返回 204，无效数据返回 400 并保留旧快照。iPhone 用只读 Bearer 密钥查询公网 `GET /v1/quota`。重启后返回 `{"collectedAt":null,"items":[]}`，下一次上报后恢复。
 
-```bash
-python3 -B -m unittest discover -s scripts -p 'test_*.py'
-```
-
-## 实时额度服务
-
-服务端使用 Python 标准库，单进程、单线程，只保存内存里的最新快照。服务重启会清空数据，下一次上报才恢复。
-
-### iPhone 只读查询路径
-
-iPhone → 既有公网 IP 的 HTTPS 443 → Nginx 精确匹配 `GET /v1/quota` → 127.0.0.1:2588。其他路径沿用原有服务。后端独立校验方法和只读 Bearer 密钥。不要将后端端口或私网上报端口开放到公网。
-
-- 服务端放置 `scripts/quota_server.py`、`scripts/quota_wire.py` 到 `/opt/quotacheck/`。使用 [systemd 单元](deploy/quotacheck.service)，由 `LoadCredential` 加载 `/etc/quotacheck/read-key`。该文件仅 root 可读，内容为 32 个随机字节的 64 位小写十六进制编码。换密钥后重启服务并在手机重新设置，旧数据会清空。
-- 把 [Nginx 路径配置](deploy/quotacheck.nginx) 保存为 `/etc/nginx/snippets/quotacheck.conf`，在已有公网 IP 的 HTTPS server 块内加入 `include /etc/nginx/snippets/quotacheck.conf;`。该块首个 server_name 和证书均需匹配公网 IP。配置不新增监听端口。执行 `nginx -t` 通过后重载 Nginx，验证原服务仍可用。此路径无密钥返回 403，合法查询返回 200，PUT、POST、HEAD 等返回 405。通过 `systemctl status quotacheck` 和 `journalctl -u quotacheck` 排查异常。
-- iPhone 的地址与签名信息放在 `ios/Local.xcconfig`。密钥在 App 内设置，保存在共享钥匙串，不能放进仓库、安装包、URL 或日志。详见 [装机说明](ios/INSTALL.md)。
-
-### Mac 通过 SSH 上报
-
-Mac 将精简快照从标准输入交给 SSH，远端固定执行 `curl`，向 `/run/quotacheck/upload.sock` 发送 `PUT /v1/quota`。只有返回 204 才算成功。公网 443 仍然只接受带密钥的 GET，没有新增 TCP 端口。上传不使用 iPhone 的只读密钥。
-
-部署时一起更新两个 Python 文件和 systemd 单元，执行 `systemctl daemon-reload && systemctl restart quotacheck`。单元使用 `--ssh-upload` 和权限 0700 的运行目录，退出后由 systemd 清理套接字。远端需安装支持 Unix socket 的 `/usr/bin/curl`，SSH 账号需有权访问该目录和套接字。建议使用仅允许固定上传命令的专用 SSH 身份。先核实并保存主机指纹。客户端只用非交互认证，拒绝未知主机。若已在 SSH 配置中指定身份，可省略 `--identity`。
-
-```bash
-/usr/bin/python3 -B scripts/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
-```
+`collectedAt` 和 `resetAt` 使用 Unix 秒。`items` 含 `codex`、`claude`、`grok`、`antigravity` 和 `web`。每项只传 `id`、周剩余 `week`、周重置时间 `resetAt`、5 小时剩余 `fiveHour` 和网页当前剩余 `current`。百分比范围为 0–100，未知值为 `null`。
 
 ### Mac 通过 Tailscale 上报
 
-Tailscale 就绪后，保留 `--read-key-file`，在同一进程的 ExecStart 将 `--ssh-upload` 换成 `--bind <服务器 Tailscale IPv4> --mac <Mac Tailscale IPv4> --port 2587`，重载 systemd 并重启。两个监听器共用一份内存。服务按 TCP 对端地址授权，不信任转发头。仅允许指定 Mac 通过 Tailscale 直连 2587，不给它配置公网转发。
+可选用 Tailscale 替换 SSH 上报。保留 `--read-key-file`，将 systemd 的 `--ssh-upload` 换成 `--bind <服务端 Tailscale IPv4> --mac <Mac Tailscale IPv4> --port 2587`，重载 systemd 并重启服务。只允许指定 Mac 直连私网 2587。后端 2588 继续监听回环地址。
 
 ```bash
-python3 scripts/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587
+python3 -B client/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587 --once
 ```
 
 ### 实时任务维护
 
-- 两种传输方式都支持 `--once` 单次上报。省略时在前台每 300 秒采集一次。退出码 0 表示已上报，1 表示失败，2 表示采集锁忙。其他采集占锁时跳过本轮，上传前释放锁。失败不排队，下一轮重新采集。Mac 休眠或离线期间不会更新。
-- 需要登录后自动上报时，完成上方 Mac 采集工具安装后，给实时命令加 `--install` 并去掉 `--once`。这会立即运行一次，随后由独立 LaunchAgent 每 300 秒调用一次。切换传输方式或升级时重新安装即可。运行副本和日志在 `~/Library/Application Support/QuotaCheck/Live/`。配置只保存 SSH 目标和密钥路径，勿把私钥写进参数或仓库。
-- 用 `launchctl print "gui/$(id -u)/com.songskills.quotacheck-live"` 核对运行状态，查看 Live 目录的 `job.log` 和 `job-error.log` 排查失败。用 `launchctl bootout "gui/$(id -u)/com.songskills.quotacheck-live"` 停止当前会话的任务。若不再使用，同时移走 `~/Library/LaunchAgents/com.songskills.quotacheck-live.plist`，以免下次登录重新启动。
-- 安装器优先用 `scripts/bin` 下的 agy 和 grok，升级时也可复用 Live/runtime/bin。已有工具用 `--bin-dir "/工具目录"` 指定。安装后独立运行于 Live/runtime。Codex 可用 `QUOTACHECK_CODEX_CLI` 指定。Gemini Web 每轮会启动无头 Chrome。采集只查询使用量，不发送模型对话。
-
-### 接口
-
-`PUT /v1/quota` 限 Mac，接收最多 8192 字节的 UTF-8 JSON，成功返回 204。无效数据返回 400，原快照不变。`GET /v1/quota` 在公网 443 上需只读密钥，返回 200 和最新快照。来源不符返回 403。单线程服务重启后返回 `{"collectedAt":null,"items":[]}`，直至下一次上报。
-
-每次上报含 Unix 秒时间戳 `collectedAt` 和 `items` 数组。数组包含 `codex`、`claude`、`grok`、`antigravity`、`web` 各一项。每项含 `id`、周剩余 `week`、周重置 Unix 秒 `resetAt`、5 小时剩余 `fiveHour`、网页当前剩余 `current`。百分比范围 0–100，缺失或采集失败为 null，0 表示已用尽。不会上传账号、原始网页、登录凭证或原始文件。
-
-在 Mac 上用同一份 Python 样本验证 Swift 解析和地址校验。
+SSH 和 Tailscale 均支持 `--once` 单次运行，省略时在前台每 300 秒采集。退出码 0 表示上传成功，1 表示失败，2 表示锁忙跳过。失败不排队。将 `--once` 换成 `--install` 可注册当前用户的 LaunchAgent，登录时立即执行，此后每 300 秒运行。升级或切换传输方式时重新执行 `--install`，可用 `--bin-dir` 指定已有的 agy 和 Grok 工具目录。
 
 ```bash
+service="gui/$(id -u)/com.songskills.quotacheck-live"
+base="$HOME/Library/Application Support/QuotaCheck/Live"
+launchctl print "$service"
+tail -n 5 "$base/job.log" "$base/job-error.log"
+```
+
+`Live/runtime` 是运行副本。`launchctl bootout "$service"` 可停止本次登录会话的任务。若以后也要停用，再移走 `~/Library/LaunchAgents/com.songskills.quotacheck-live.plist`。旧版从 `scripts/bin` 安装的用户可以把已验证的两项工具迁到 `collector/bin`。原有运行副本无需移动。
+
+## 离线测试
+
+在 Mac 上执行。测试使用模拟账号数据、本机回环端口和临时目录，最后两行验证 Python 与 Swift 的数据格式一致。
+
+```bash
+/usr/bin/python3 -B -m unittest
 testdir=$(mktemp -d)
 swiftc ios/Quota.swift ios/Tests/main.swift -o "$testdir/contract"
-PYTHONPATH=scripts python3 -B -c 'import json, test_live_quota; print(json.dumps(test_live_quota.example()))' | "$testdir/contract"
+/usr/bin/python3 -B -c 'import json, tests.test_live_quota as t; print(json.dumps(t.example()))' | "$testdir/contract"
 ```

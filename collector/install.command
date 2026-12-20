@@ -21,4 +21,4 @@ mv "$tmp/grok" "$tmp/bin/grok"
 chmod +x "$tmp/bin/"{agy,grok} quota.command
 for exe in grok agy; do codesign --verify --strict "$tmp/bin/$exe"; done
 mv "$tmp/bin" bin
-echo '已安装到当前文件夹。按 SKILL.md 登录后运行 ./quota.command'
+echo '已安装到当前文件夹。按 README.md 登录后在仓库根目录运行 ./collector/quota.command'

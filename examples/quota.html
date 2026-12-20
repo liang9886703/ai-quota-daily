@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>额度小组件 · QuotaCheck</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{display:grid;place-items:center;min-height:100vh;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+html.demo body{background:#181818;padding:12px}
+.widget{width:100%;max-width:720px;height:174px;min-width:0;container-type:inline-size;--bg:#262629;--ink:#f6f6f8;--less:#aaaab3;--track:#414147;--stroke:#3b3b40;--status:#6ed8ae;background:var(--bg);color:var(--ink);border:1px solid var(--stroke);border-radius:21px;overflow:hidden}
+:root[data-theme="light"] .widget{--bg:#fff;--ink:#192222;--less:#626c72;--track:#e7ecee;--stroke:#dfe5e6;--status:#0e9875}
+html.demo[data-theme="light"] body{background:#f3f5f6}
+.widget{cursor:pointer;touch-action:manipulation}
+.widget:focus-visible{outline:2px solid var(--status);outline-offset:-2px}
+header,.period,header h1{display:flex;align-items:center}
+header{height:46px;padding:6px 21px 0;gap:12px}
+h1{font-size:14px;letter-spacing:.3px;margin:0;font-weight:630;gap:9px;white-space:nowrap}
+h1:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--status);box-shadow:0 0 0 4px color-mix(in srgb,var(--status) 10%,transparent)}
+
+.period{margin-left:auto;gap:14px;font-size:12px;color:var(--less);white-space:nowrap}
+.period span{display:flex;align-items:center;gap:5px}
+.period i{width:10px;height:10px;border-radius:50%;background:#4978de}
+.period span+span i{background:#b9d6ff}
+:root[data-theme="light"] .period span+span i{background:#99bcf8}
+#items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:123px;padding:0 9px 6px}
+.meter{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;border-radius:13px}
+.meter+.meter:before{content:"";position:absolute;left:0;top:15px;bottom:11px;width:1px;background:var(--stroke)}
+.ring{position:relative;width:74px;height:74px;display:grid;place-items:center;flex:none}
+.ring svg{position:absolute;inset:0;width:100%;height:100%}
+.reading{font-size:19px;letter-spacing:-.7px;font-weight:620;line-height:1;position:relative;display:inline-flex;align-items:baseline;gap:1px}
+.reading.decimal{font-size:16.5px;letter-spacing:-.55px}
+.reading small{font-size:11px;font-weight:570;letter-spacing:0}
+.name{display:flex;align-items:center;gap:5px;font-weight:580;letter-spacing:-.15px;font-size:13px;margin:5px 0 2px;white-space:nowrap}
+.name svg{height:15px;width:15px}
+.meta{color:var(--less);font-size:11px;white-space:nowrap;line-height:15px}
+
+.track{display:none}
+@container(max-width:580px){
+header{height:42px;gap:8px;padding:4px 10px 0 14px}
+h1{font-size:13px;gap:7px}
+.period{gap:9px}.period em{display:none}.period{font-size:11px}.period i{width:8px;height:8px}
+#items{grid-template-columns:1fr;padding:1px 12px 7px;height:130px;grid-auto-rows:1fr}
+.meter{display:grid;grid-template-columns: minmax(102px,1.2fr) minmax(44px,1.6fr) 44px 78px;gap:7px;text-align:left;align-content:center;border-radius:6px;padding:0 2px}
+.meter+.meter:before{display:none}
+.ring svg{width:21px;height:21px;top:50%;left:0;margin-top:-10.5px}
+.ring{position:static;width:auto;height:auto;grid-column:3;grid-row:1;justify-content:end}
+.reading,.reading.decimal{font-size:13px;letter-spacing:-.2px}.reading small{font-size:11px}
+.name{grid-column:1;grid-row:1;font-size:12px;line-height:17px;margin:0}
+.name svg{width:12px;height:12px;margin:0 2.5px}
+.meta{grid-column:4;grid-row:1;text-align:right;font-size:10.5px}
+
+.track{display:grid;gap:3px;grid-column:2;grid-row:1}
+.track i{display:block;background:var(--track);height:4px;border-radius:5px;overflow:hidden}
+.track b{display:block;height:100%;border-radius:inherit}
+}
+@container(max-width:390px){
+.period em{display:none}header{gap:7px}.name{font-size:11px}.meter{grid-template-columns:98px minmax(34px,1fr) 39px 70px;gap:5px}
+#items{padding-inline:8px}
+}
+@container(max-width:310px){.name svg{width:12px;height:12px}.name{gap:3px}.meter{grid-template-columns:94px 1fr 34px 66px;gap:4px}.meta{font-size:10px}}
+em{font-style:normal}
+.partial h1:before{background:#f4b358;box-shadow:none}
+.missing .meta{color:#f7c67f}
+:root[data-theme="light"] .missing .meta{color:#915513}
+.missing .reading{font-size:14px;letter-spacing:0}
+@container(max-width:580px){
+  .missing .reading{font-size:10px}
+  .missing .meta{font-size:10px}
+}
+</style>
+</head>
+<body>
+<div class="widget" role="button" tabindex="0" aria-label="重播额度圆环动画" aria-describedby="items">
+<header>
+<h1>剩余额度</h1>
+<div class="period"><span><i></i><em>外圈</em>每周</span><span><i></i><em>内圈</em>5h</span></div>
+</header>
+<div id="items"></div>
+</div>
+<script>
+(()=>{
+const snapshot={"date":"2026-04-09","started":"2026-04-09T09:15:00+08:00","cards":[{"id":"codex","name":"Codex","provider":"官方 CLI","week":{"left":72.0,"reset":"04/09 13:00"},"short":{"left":38.0,"reset":"04/09 10:30"},"time":"04/09 09:15:00"},{"id":"claude","name":"Claude/GPT","provider":"Antigravity","week":{"left":26.0,"reset":"04/10 08:30"},"short":{"left":83.0,"reset":"04/09 12:00"},"time":"04/09 09:15:00"},{"id":"grok","name":"Grok","provider":"Premium","week":{"left":54.5,"reset":"04/11 21:00"},"short":null,"time":"04/09 09:15:00"},{"id":"gemini","name":"Gemini","provider":"Antigravity","week":{"left":91.0,"reset":"04/13 06:00"},"short":{"left":62.0,"reset":"04/09 11:30"},"time":"04/09 09:15:00"},{"id":"web","name":"Gemini Web","provider":"网页版","week":{"left":66.0,"reset":"04/14 10:00"},"short":{"left":82.0,"reset":"04/09 13:15"},"time":"04/09 09:15:00","current":true}]};
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+if(window.self===window.top)root.classList.add('demo');
+const light=new URLSearchParams(location.search).get('theme')==='light';
+root.dataset.theme=light?'light':'dark';
+const box=document.querySelector('.widget');
+document.title='额度小组件 · '+snapshot.date;
+box.classList.toggle('partial',snapshot.cards.some(r=>r.status||!r.week));
+const ag=['#f54d42','#ffa827','#13b776','#148de3','#5858ef'];
+const palettes={
+  codex:['#329afd','#5658f4','#865cef'],claude:ag,gemini:ag,
+  grok:light?['#16171c','#45464b']:['#fafafa','#b6b9c2'],
+  web:['#f35345','#fcac2e','#29b973','#3886ed','#5960ea']
+};
+const marks={
+ codex:'<path d="M7 19a5.5 5.5 0 0 1-1.1-10.9 6.6 6.6 0 0 1 12.6 1A5 5 0 1 1 18 19Z"/><path fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" d="m7 10 3 3-3 3m5 0h4"/>',
+ grok:'<path d="M3.7 17.7A9.9 9.9 0 0 1 17.5 3.6l-2.4 1.9A7 7 0 0 0 5.5 15.4Zm16.5-11.4A9.9 9.9 0 0 1 6.4 20.4l2.4-1.9a7 7 0 0 0 9.6-9.9Z M1 23 11 10 23 1 13 14Z"/>',
+ web:'<path d="M12 0Q13.6 10.3 24 12 13.5 13.5 12 24 10.6 13.5 0 12 10.6 10.6 12 0"/>',
+ ag:'<path d="M0 20C6.2 17.4 4.3 3.15 12 3.15S17.8 17.4 24 20C15 20 15.3 10 12 10S9 20 0 20"/>'
+};
+const tint=c=>'#'+c.slice(1).match(/../g).map(x=>{const n=parseInt(x,16);return Math.round(n+(255-n)*(light ? .5 : .67)).toString(16).padStart(2,'0')}).join('');
+function gradient(id,colors,web){
+ if(!id.startsWith('m'))return '<linearGradient id="'+id+'" x1="100%" y1="'+(web?'15%':'50%')+'" x2="0%" y2="'+(web?'85%':'50%')+'">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+ return '<linearGradient id="'+id+'" x1="'+(web?'15%':'50%')+'" y1="0%" x2="'+(web?'85%':'50%')+'" y2="100%">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
+}
+function icon(id){
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><defs>'+gradient('m'+id,palettes[id],id==='web')+'</defs><g fill="url(#m'+id+')">'+(marks[id]||marks.ag)+'</g></svg>';
+}
+function ring(r,five){
+ const id=r.id,colors=palettes[id];
+ function arc(radius,width,value,paint){
+  const tag='<circle cx="37" cy="37" r="'+radius+'" fill="none" stroke-width="'+width+'"';
+  return tag+' stroke="var(--track)"/>'+tag+' pathLength="100" transform="rotate(-90 37 37)" stroke="url(#'+paint+')" stroke-dasharray="'+value+' 100"/>';
+ }
+ return '<svg viewBox="0 0 74 74" aria-hidden="true"><defs>'+gradient('w'+id,colors,id==='web')+gradient('h'+id,colors.map(tint),false)+'</defs>'+arc(33.6,6,r.week?.left??0,'w'+id)+Array.from({length:48},(_,i)=>'<path d="M37 0v6.8" transform="rotate('+i*7.5+' 37 37)" stroke="var(--bg)" stroke-width="1.3"/>').join('')+(five?arc(26.6,3.6,five.left,'h'+id):'')+'</svg>';
+}
+function bar(n,colors){
+ return '<i><b style="width:'+n+'%;background:linear-gradient(90deg,'+colors.join(',')+')"></b></i>';
+}
+
+function percent(n){
+ return Number(n.toFixed(1)).toString();
+}
+function describe(label,reading){
+ if(!reading)return label+'未提供';
+ return label+'剩余 '+reading.left+'% · '+(reading.reset?reading.reset+' 重置':'未提供重置时间');
+}
+function paint(){
+ snapshot.cards.forEach(r=>{
+   const el=document.createElement('div');
+   $('items').append(el);
+   const five=r.current?null:r.short;
+   const kind=r.current?'当前':'5h';
+   const details=r.status||[describe('每周',r.week),r.short&&describe(kind,r.short)].filter(Boolean).join('；');
+   const title=r.name+'（'+r.provider+'）'+details+(r.time?' · '+r.time+' 采集（北京时间）':'');
+   el.className='meter'+(r.status?' missing':'');
+   el.setAttribute('aria-label',title);
+   el.title=title;
+   const value=r.week?percent(r.week.left):'';
+   // Only static SVG markup and numeric CSS values enter innerHTML.
+   el.innerHTML='<div class="ring">'+ring(r,five)+'<span class="reading"></span></div>'+
+     '<span class="name">'+icon(r.id)+'</span><span class="meta"></span>'+
+     '<span class="track">'+bar(r.week?.left??0,palettes[r.id])+
+     (five?bar(five.left,palettes[r.id].map(tint)):'')+'</span>';
+   el.querySelector('.name').append(r.id==='gemini' ? r.provider : r.name);
+   const reading=el.querySelector('.reading');
+   const caption=el.querySelector('.meta');
+   if(r.status){
+     reading.textContent=r.status;
+     caption.textContent=r.status==='历史'?r.time.slice(0,11):'暂无读数';
+     return;
+   }
+   if(!r.week){
+     reading.textContent='—';
+   }else{
+     reading.classList.toggle('decimal',value.length>3);
+     reading.append(value,Object.assign(document.createElement('small'),{textContent:'%'}));
+   }
+   caption.textContent=r.week?.reset||'未提供';
+ });
+}
+
+// Restart one full turn on activation without rotating text or re-rendering data.
+function spin(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ box.querySelectorAll('.meter:not(.missing) .ring svg').forEach(svg=>{
+   svg.getAnimations().forEach(animation=>animation.cancel());
+   svg.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],
+     {duration:900,easing:'cubic-bezier(.35,0,.18,1)',iterations:1});
+ });
+}
+box.addEventListener('click',spin);
+box.addEventListener('keydown',event=>{
+ if(event.key==='Enter'||event.key===' '){
+   event.preventDefault();
+   if(!event.repeat)spin();
+ }
+});
+paint();
+spin();
+})();
+</script>
+</body>
+</html>

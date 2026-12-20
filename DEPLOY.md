@@ -4,19 +4,19 @@
 
 ## 1. 准备环境
 
-- Mac 需要 Apple 芯片、Python 3.9+、完整 Xcode、Chrome 和已登录的 Codex CLI。按照 [Mac 采集工具](README.md#mac-采集工具) 安装、登录并核对四个来源。运行 `/usr/bin/python3 -B scripts/quota_snapshot.py` 查看各项 status。不要把真实数据粘贴进工单。
+- Mac 需要 Apple 芯片、Python 3.9+、完整 Xcode、Chrome 和已登录的 Codex CLI。按照 [Mac 采集工具](README.md#mac-采集工具) 安装、登录并核对四个来源。运行 `/usr/bin/python3 -B collector/quota_snapshot.py` 查看各项 status。不要把真实数据粘贴进工单。
 - Linux 需要 systemd（支持 LoadCredential 和 DynamicUser）、Python 3.9+、OpenSSH、Nginx、OpenSSL 和支持 Unix socket 的 /usr/bin/curl。准备一个现有的 HTTPS IPv4 入口，证书需覆盖该 IP 并被 iPhone 信任，配置好自动续期。没有可用证书时先解决 TLS，保留证书校验。下文沿用原有 443 站点。
 - iPhone 需要 iOS 17+，可配对的 Xcode 版本和自己的 Apple 开发团队。用户需亲自完成各账号登录、设备信任、开发者模式、签名确认与首次只读密钥录入。
 - 在 Mac 本地设置 `SERVER_IP`（公网 IPv4）和 `SSH_ADMIN`（管理用 SSH 目标），核实服务器主机指纹。示例默认上传使用受限公钥，私钥不离开 Mac。已有实例先核对路径、备份旧配置，保留密钥，不要重复授权。
 
 ## 2. 部署中转服务
 
-Mac 端把下面四个文件通过管理通道放入服务器的独立暂存目录。先确认输出的目录名，再把它用于 scp。
+Mac 端把下面四个文件通过管理通道放入服务器的独立暂存目录。暂存路径由服务器生成，复制成功后终端会显示该目录，供下一步使用。
 
 ```bash
 stage=$(ssh "$SSH_ADMIN" 'mktemp -d /tmp/quotacheck.XXXXXXXX')
-test -n "$stage" && scp scripts/quota_server.py scripts/quota_wire.py \
-  deploy/quotacheck.service deploy/quotacheck.nginx "$SSH_ADMIN:$stage/"
+test -n "$stage" && scp server/quota_server.py server/quota_wire.py \
+  server/quotacheck.service server/quotacheck.nginx "$SSH_ADMIN:$stage/" && printf '%s\n' "$stage"
 ```
 
 服务器进入上述暂存目录，以管理员身份执行。首次生成的只读密钥需由用户安全地转交给自己的 iPhone。只把密钥写到受限文件，不打印到终端。
@@ -64,8 +64,8 @@ restrict,command="/usr/bin/curl -q --noproxy '*' --unix-socket /run/quotacheck/u
 第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。
 
 ```bash
-/usr/bin/python3 -B scripts/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
-/usr/bin/python3 -B scripts/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --install
+/usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
+/usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --install
 launchctl print "gui/$(id -u)/com.songskills.quotacheck-live"
 tail -5 "$HOME/Library/Application Support/QuotaCheck/Live/job.log"
 ```

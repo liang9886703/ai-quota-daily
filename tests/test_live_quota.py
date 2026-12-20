@@ -109,7 +109,10 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(job['ProgramArguments'][-3:], ['--once', '--ssh', 'quota-host'])
             path = Path(job['ProgramArguments'][2])
             self.assertTrue(path.is_file())
-            self.assertTrue(path.with_name('quota_snapshot.py').is_file())
+            for name in ('quota_snapshot.py', 'quota.py', 'quota.command', 'quota_wire.py'):
+                self.assertTrue(path.with_name(name).is_file(), name)
+            self.assertEqual(path.with_name('quota_wire.py').read_bytes(),
+                             (live.SERVER / 'quota_wire.py').read_bytes())
             self.assertEqual(run.call_args.args[0][1], 'bootstrap')
 
 

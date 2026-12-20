@@ -6,12 +6,21 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+
+# A checkout keeps the components separate. LaunchAgent installs a flat runtime.
+HERE = Path(__file__).resolve().parent
+COLLECTOR = SERVER = HERE
+if not (HERE / 'quota_snapshot.py').is_file():
+    COLLECTOR = HERE.parent / 'collector'
+    SERVER = HERE.parent / 'server'
+    sys.path[:0] = [str(COLLECTOR), str(SERVER)]
 
 import quota
 from quota_snapshot import STATE, check
@@ -104,7 +113,7 @@ def install(args):
         source = runtime / 'bin'
     for name in ('agy', 'grok'):
         if not os.access(source / name, os.X_OK):
-            raise SystemExit('Run bash scripts/install.command first or specify --bin-dir')
+            raise SystemExit('Run bash collector/install.command first or specify --bin-dir')
         subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(source / name)], check=True)
     command = ['/usr/bin/python3', '-B', str(runtime / 'live_quota.py'), '--once']
     if args.ssh:
@@ -123,8 +132,9 @@ def install(args):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)
         (stage / 'runtime/bin').mkdir(parents=True)
-        for name in ('quota.py', 'quota.command', 'quota_snapshot.py', 'quota_wire.py', 'live_quota.py'):
-            shutil.copy2(Path(__file__).resolve().with_name(name), stage / 'runtime' / name)
+        for source_file in (COLLECTOR / 'quota.py', COLLECTOR / 'quota.command',
+                            COLLECTOR / 'quota_snapshot.py', SERVER / 'quota_wire.py', Path(__file__)):
+            shutil.copy2(source_file, stage / 'runtime' / source_file.name)
         for name in ('agy', 'grok'):
             subprocess.run(['/bin/cp', '-cp', str(source / name), str(stage / 'runtime/bin' / name)], check=True)
         (stage / plist.name).write_bytes(plistlib.dumps(job))
@@ -188,7 +198,7 @@ def main():
     elif not quota.BIN.is_dir():
         quota.BIN = STATE / 'Live/runtime/bin'
     if not all(os.access(quota.BIN / name, os.X_OK) for name in ('agy', 'grok')):
-        parser.error('Run bash scripts/install.command or specify --bin-dir')
+        parser.error('Run bash collector/install.command or specify --bin-dir')
     STATE.mkdir(parents=True, exist_ok=True)
     while True:
         start = time.monotonic()

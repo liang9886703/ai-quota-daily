@@ -4,6 +4,15 @@
 
 1. 在 Mac 上用完整 Xcode 打开 `QuotaCheck.xcodeproj`。选择 QuotaCheck scheme。
 2. 在 `ios/Local.xcconfig` 里设置 `QUOTA_IP`（只填公网 IPv4）、`QUOTA_BUNDLE`（唯一 Bundle ID）和 `DEVELOPMENT_TEAM`（团队 ID）。文件由 Git 忽略，不能填写密钥。HTTPS 使用默认端口 443。
+
+   ```xcconfig
+   QUOTA_IP = 203.0.113.8
+   QUOTA_BUNDLE = com.example.MyQuota
+   DEVELOPMENT_TEAM = YOURTEAMID
+   ```
+
+   以上为示例。将三项替换成自己的值后再构建。
+
 3. 在 Xcode 的 Settings → Accounts 登录 Apple ID。两个 target 的 Signing & Capabilities 都选择同一 Team，启用自动签名并勾选同一个 App Group（默认 group. 加上 QUOTA_BUNDLE）。如 ID 已被占用，修改 Local.xcconfig 里的 QUOTA_BUNDLE 并重新确认两个 target。
 4. 连接 iPhone，按系统提示信任电脑、启用开发者模式。在 Xcode 选择该 iPhone，按 ⌘R 安装并打开主 App。
 5. 若提示未受信任，在手机「设置 → 通用 → VPN 与设备管理」核对自己的开发者和 App 后信任。打开 App，确认地址为预期的公网 IP、HTTPS 默认端口 443 和路径 /v1/quota，展开“设置只读密钥”，由用户填入服务器 `/etc/quotacheck/read-key` 对应的 64 位内容并保存。请勿把密钥发送到聊天或提交到仓库。
@@ -41,7 +50,7 @@ xcrun devicectl device info apps --device "$IPHONE_UDID" --bundle-id "$(plutil -
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcrun xctrace list devices
-/usr/bin/python3 -B scripts/renew_ios.py --install \
+/usr/bin/python3 -B ios/renew_ios.py --install \
   --device "$IPHONE_UDID" --project "$CONFIGURED_IOS_DIRECTORY" --app "$INSTALLED_QUOTACHECK_APP"
 ```
 

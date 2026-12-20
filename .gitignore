@@ -8,8 +8,11 @@ __pycache__/
 /.env
 /logs/
 /pending/
-/submitted-to-drive/
+/scripts/bin/
 /ios/Local.xcconfig
 xcuserdata/
 DerivedData/
 *.xcuserstate
+
+/build/
+/quotacheck-*.html

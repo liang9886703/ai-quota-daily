@@ -1,0 +1,135 @@
+{
+  "results": {
+    "codex": {
+      "source": "codex_cli",
+      "status": "ok",
+      "percent_kind": "remaining",
+      "windows": [
+        {
+          "label": "每周",
+          "percent": 72.0,
+          "resets_at_text": "04-09 13:00",
+          "remaining_percent": 72.0,
+          "used_percent": 28.0,
+          "reset_at": "2026-04-09T13:00:00+08:00"
+        },
+        {
+          "label": "5 小时",
+          "percent": 38.0,
+          "resets_at_text": "04-09 10:30",
+          "remaining_percent": 38.0,
+          "used_percent": 62.0,
+          "reset_at": "2026-04-09T10:30:00+08:00"
+        }
+      ],
+      "collected_at": "2026-04-09T09:15:00+08:00",
+      "collection": "manual",
+      "last_attempt_at": "2026-04-09T09:15:00+08:00",
+      "attempts": 1,
+      "error_code": null,
+      "stale": false
+    },
+    "antigravity": {
+      "source": "agy_usage",
+      "status": "ok",
+      "percent_kind": "remaining",
+      "windows": [
+        {
+          "label": "Claude/GPT · 每周",
+          "percent": 26.0,
+          "resets_at_text": "04-10 08:30",
+          "remaining_percent": 26.0,
+          "used_percent": 74.0,
+          "reset_at": "2026-04-10T08:30:00+08:00"
+        },
+        {
+          "label": "Claude/GPT · 5 小时",
+          "percent": 83.0,
+          "resets_at_text": "04-09 12:00",
+          "remaining_percent": 83.0,
+          "used_percent": 17.0,
+          "reset_at": "2026-04-09T12:00:00+08:00"
+        },
+        {
+          "label": "Gemini · 每周",
+          "percent": 91.0,
+          "resets_at_text": "04-13 06:00",
+          "remaining_percent": 91.0,
+          "used_percent": 9.0,
+          "reset_at": "2026-04-13T06:00:00+08:00"
+        },
+        {
+          "label": "Gemini · 5 小时",
+          "percent": 62.0,
+          "resets_at_text": "04-09 11:30",
+          "remaining_percent": 62.0,
+          "used_percent": 38.0,
+          "reset_at": "2026-04-09T11:30:00+08:00"
+        }
+      ],
+      "collected_at": "2026-04-09T09:15:00+08:00",
+      "collection": "manual",
+      "last_attempt_at": "2026-04-09T09:15:00+08:00",
+      "attempts": 1,
+      "error_code": null,
+      "stale": false
+    },
+    "grok": {
+      "source": "grok_usage",
+      "status": "ok",
+      "percent_kind": "remaining",
+      "windows": [
+        {
+          "label": "Premium · 每周",
+          "percent": 54.5,
+          "resets_at_text": "04-11 21:00",
+          "remaining_percent": 54.5,
+          "used_percent": 45.5,
+          "reset_at": "2026-04-11T21:00:00+08:00"
+        }
+      ],
+      "collected_at": "2026-04-09T09:15:00+08:00",
+      "collection": "manual",
+      "last_attempt_at": "2026-04-09T09:15:00+08:00",
+      "attempts": 1,
+      "error_code": null,
+      "stale": false
+    },
+    "gemini_web": {
+      "source": "gemini_usage_page",
+      "status": "ok",
+      "percent_kind": "used",
+      "windows": [
+        {
+          "label": "每周限额",
+          "percent": 34.0,
+          "resets_at_text": "04-14 10:00",
+          "remaining_percent": 66.0,
+          "used_percent": 34.0,
+          "reset_at": "2026-04-14T10:00:00+08:00"
+        },
+        {
+          "label": "当前用量",
+          "percent": 18.0,
+          "resets_at_text": "04-09 13:15",
+          "remaining_percent": 82.0,
+          "used_percent": 18.0,
+          "reset_at": "2026-04-09T13:15:00+08:00"
+        }
+      ],
+      "collected_at": "2026-04-09T09:15:00+08:00",
+      "collection": "manual",
+      "last_attempt_at": "2026-04-09T09:15:00+08:00",
+      "attempts": 1,
+      "error_code": null,
+      "stale": false
+    }
+  },
+  "schema_version": 2,
+  "date": "2026-04-09",
+  "timezone": "Asia/Shanghai",
+  "collected_at": "2026-04-09T09:15:00+08:00",
+  "collection": "manual",
+  "last_run": "manual",
+  "status": "complete"
+}

@@ -73,6 +73,26 @@ assert json.loads(input()) == {'method': 'account/rateLimits/read', 'id': 2}
         self.assertEqual(fixed['source'], 'codex_cli')
 
 
+class SourceTests(unittest.TestCase):
+    def test_unrendered_page(self):
+        with self.assertRaisesRegex(quota.QueryError, 'page_incomplete'):
+            quota.parse_gemini(['用量', '当前用量', '订阅优惠 50%'])
+        with self.assertRaisesRegex(quota.QueryError, 'auth'):
+            quota.parse_gemini(['登录'])
+
+    def test_error_codes_and_window_formats(self):
+        self.assertEqual(quota.classify('Post: EOF'), 'network')
+        self.assertEqual(quota.classify('TLS handshake failed -1200'), 'tls')
+        self.assertEqual(quota.classify('not signed in'), 'auth')
+        rows = quota.parse_gemini(['当前用量', '已使用 0%', '重置时间：8:09',
+                                    '每周限额', '重置时间：12月20日13:09', '已使用 3%'])
+        self.assertEqual([row['remaining_percent'] for row in rows], [100, 97])
+        self.assertIsNone(rows[0]['reset_at'])
+        dec = datetime(2026, 12, 31, 23, 0, tzinfo=quota.TZ)
+        self.assertEqual(quota.parse_reset('01-02 15:00', dec), '2027-01-02T15:00:00+08:00')
+        self.assertEqual(quota.parse_reset('2026-12-20T05:09:00Z', dec), '2026-12-20T13:09:00+08:00')
+
+
 class SnapshotTests(unittest.TestCase):
     def test_snapshot_without_external_state(self):
         now = datetime(2026, 12, 20, 9, tzinfo=quota.TZ)
