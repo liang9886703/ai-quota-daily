@@ -19,7 +19,9 @@ private struct Home: View {
         NavigationStack {
             List {
                 Section {
-                    Dashboard(reading: reading).frame(height: 145)
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        Dashboard(reading: reading, date: context.date)
+                    }.frame(height: 145)
                 } footer: {
                     Text("按周额度重置时间排序，时间为北京时间。横线表示暂无数据。")
                 }

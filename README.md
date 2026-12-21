@@ -13,13 +13,14 @@
 
 ### 网页小组件
 
-<img src="docs/images/web-widget.png" width="744" alt="网页上的五个分段圆环，下方标出每项周额度的重置时间">
+<img src="docs/images/web-widget.png" width="744" alt="网页上的五个分段圆环，圈内标出距周额度重置的剩余时间">
 
 两种组件使用同一份[虚构数据](examples/snapshot.json)。手机图由 [SwiftUI 视图](ios/Dashboard.swift) 渲染，网页图来自[可直接打开的示例 HTML](examples/quota.html)。
 
-- **外圈和数字**显示本周剩余百分比，浅色内圈表示 5 小时剩余。来源未提供 5 小时窗口时只画外圈。
-- **下方时间**是周额度重置时间，统一按北京时间显示。图中的 Codex 剩余 72%，最早于 04/09 13:00 重置。未知时间排在最后。
-- **Gemini Web** 的周剩余为 66%，当前窗口剩余为 82%。后者单独显示在手机右下角，网页上悬停可见。`0%` 表示已用尽，缺失值不按零处理。
+- **外圈**表示本周剩余额度，浅色内圈表示 5 小时剩余。来源未提供 5 小时窗口时只画外圈。
+- **圈内倒计时**显示距周额度重置还有多久，例如 `3d 4h`。名称下方显示重置日期和时刻（北京时间）。不足一小时显示 `<1h`，已过重置时间显示「待刷新」。手机随组件刷新，网页日报按快照采集时间计算。未知时间排在最后。
+- **Gemini Web** 的周剩余为 66%，当前窗口剩余为 82%。两项数值均可在网页上悬停查看。`0%` 表示已用尽，缺失值不按零处理。
+- **底部 API 赠额**单列美元余额、原始赠额、剩余比例和到期日期。无读数时显示「未读取」。
 
 ## 选一种用法
 
@@ -69,6 +70,16 @@ umask 077
 
 终端里 Gemini 网页显示原始已用比例，JSON 同时给出已用和剩余值。遇到 `auth` 重新登录对应来源，`chrome_in_use` 先退出专用 Chrome，`page_incomplete` 检查用量页能否完整加载。
 
+### 可选的 OpenAI API 赠额
+
+通过专用 Chrome 读取 [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) 表格的 Balance 列。无需 API key。先在账单概览确认已关联订阅，并确认只有一笔有效赠额。该表没有逐笔标识赠额来源，采集器无法区分唯一一笔赠额是否来自其他活动。多笔有效记录时跳过，不合计充值余额或猜测来源。
+
+1. 运行 `./collector/quota.command login api`，在新窗口登录并选中关联订阅的组织。确认发放日、余额、到期日后按 ⌘Q 退出专用实例。
+2. 运行 `./collector/quota.command api` 核对读数。首次单独查询成功后，新启动的采集进程会包含该来源。专用资料保存在 `~/Library/Application Support/QuotaCheck/OpenAI`。
+3. 运行 `./collector/quota.command disable api` 可以停止后续采集，保留登录。常驻进程需要重启。
+
+启用后，已配置的日报或手机上报也会包含金额和日期。已部署的手机链路请先更新服务端的 `quota_wire.py` 并重启服务，再更新 Mac 采集任务和 iPhone 客户端。旧服务会拒绝带新字段的请求。旧快照仍可正常读取。
+
 ## 生成 HTML
 
 [渲染器](web/render_quota.py) 把数据写进[基础模板](web/quota-widget.html)，生成可离线使用的单文件页面。先用示例验证，再将 `--json` 换成本机生成的 `snapshot.json`。
@@ -87,7 +98,7 @@ open build/quota.html
 
 ```html
 <iframe title="剩余额度" src="./quota.html?theme=light" sandbox="allow-scripts"
-        style="display:block;width:100%;max-width:720px;height:174px;border:0"></iframe>
+        style="display:block;width:100%;max-width:720px;height:214px;border:0"></iframe>
 ```
 
 ## 部署手机端
@@ -119,10 +130,10 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 
 ## 通用 JSON 组件
 
-[完整快照](collector/quota_snapshot.py) 与[手机接口](server/quota_wire.py)面向不同用途。网页读取完整快照，手机只接收精简后的五项数值和时间。
+[完整快照](collector/quota_snapshot.py) 与[手机接口](server/quota_wire.py)面向不同用途。网页读取完整快照，手机只接收精简后的五项数值、时间及可选的 API 赠额。
 
 - **完整快照**使用 UTF-8，`schema_version=2`。`date`、`collected_at` 按北京时间记录。`status` 为 `complete`、`partial` 或 `unavailable`。至少一个来源成功时命令返回 0，全部失败时仍输出 JSON 并返回 1。
-- **各来源**在 `results` 下，键为 `codex`、`antigravity`、`grok`、`gemini_web`。核对各自的 `status`、`stale` 和 `collected_at`。`windows[]` 包含 `label`、`remaining_percent`、`used_percent` 和带时区的 `reset_at`。未知重置时间为 `null`。
+- **各来源**在 `results` 下，键为 `codex`、`antigravity`、`grok`、`gemini_web`。启用 API 赠额后另有 `openai_api`，其 `windows[0].grant` 与手机接口同形。核对各自的 `status`、`stale` 和 `collected_at`。`windows[]` 包含 `label`、`remaining_percent`、`used_percent` 和带时区的 `reset_at`。未知重置时间为 `null`。
 - **Python 调用**将 `collector/` 加入模块路径，调用 `quota_snapshot.collect()` 和 `quota_snapshot.encode(report)`。局部重查可传 `providers`、`report` 和 `fallback`。并发任务共用 `quota_snapshot.STATE / 'run.lock'` 排他锁。网络、TLS、超时或网页不完整时，单次采集等待 3 秒后重试一次。
 
 ### 接口
@@ -130,6 +141,8 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 单线程服务仅在内存保存最新快照。Mac 通过 SSH 向私有 Unix 套接字提交 `PUT /v1/quota`，最多 8192 字节。成功返回 204，无效数据返回 400 并保留旧快照。iPhone 用只读 Bearer 密钥查询公网 `GET /v1/quota`。重启后返回 `{"collectedAt":null,"items":[]}`，下一次上报后恢复。
 
 `collectedAt` 和 `resetAt` 使用 Unix 秒。`items` 含 `codex`、`claude`、`grok`、`antigravity` 和 `web`。每项只传 `id`、周剩余 `week`、周重置时间 `resetAt`、5 小时剩余 `fiveHour` 和网页当前剩余 `current`。百分比范围为 0–100，未知值为 `null`。
+
+可选的顶层 `grant` 只含 `remainingCents`、`totalCents`（整数美分）和 `received`、`expires`（YYYY-MM-DD）。缺失、采集失败或历史读数不作为当前余额上报。
 
 ### Mac 通过 Tailscale 上报
 

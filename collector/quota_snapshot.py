@@ -70,7 +70,9 @@ def collect(*, now=None, providers=None, report=None, fallback=None, mode='manua
             results[key] = merge(key, previous, rows, history, mode)
             if on_query:
                 on_query(key, history)
-    successful = sum(item['status'] == 'ok' for item in results.values())
+    if 'openai_api' not in SOURCES:
+        results.pop('openai_api', None)
+    successful = sum(results.get(key, {}).get('status') == 'ok' for key in SOURCES)
     status = 'partial' if successful else 'unavailable'
     if successful == len(SOURCES):
         status = 'complete'

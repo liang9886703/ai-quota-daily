@@ -48,6 +48,33 @@ def reading(window, kind):
     return {'left': round(left, 4), 'reset': reset}
 
 
+def countdown(seconds):
+    if seconds <= 0:
+        return '待刷新'
+    days, hours = divmod(int(seconds // 3600), 24)
+    if not days:
+        return f'{hours}h' if hours else '<1h'
+    return f'{days}d {hours}h' if hours else f'{days}d'
+
+
+def credit_grant(service, day):
+    if (not isinstance(service, dict) or service.get('status') != 'ok' or service.get('stale')
+            or not isinstance(service.get('windows'), list) or len(service['windows']) != 1):
+        return None
+    try:
+        if local_time(service['collected_at']).date() != day:
+            return None
+        grant = service['windows'][0]['grant']
+        left, total = grant['remainingCents'], grant['totalCents']
+        start, end = (date.fromisoformat(grant[k]) for k in ('received', 'expires'))
+        if (type(left) is int and type(total) is int and 0 <= left <= total <= 99999999999
+                and total and start <= day <= end):
+            return dict(remainingCents=left, totalCents=total, received=start.isoformat(), expires=end.isoformat())
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return None
+
+
 def snapshot(report):
     if report['schema_version'] not in (1, 2) or not isinstance(report['results'], dict):
         raise ValueError('需要 QuotaCheck v1 或 v2 快照')
@@ -87,7 +114,9 @@ def snapshot(report):
                 raise ValueError(f'{name} 的额度窗口重复')
             card[slot] = reading(window, service.get('percent_kind'))
             if slot == 'week' and not stale and window.get('reset_at'):
-                weekly_resets[ident] = local_time(window['reset_at']).timestamp()
+                reset = local_time(window['reset_at'])
+                weekly_resets[ident] = reset.timestamp()
+                card['countdown'] = countdown((reset - started).total_seconds())
         if stale:
             # Never show earlier values as current quota. Preserve provenance only.
             card['status'] = '历史' if stamp and (card['week'] or card['short']) else '不可用'
@@ -96,7 +125,14 @@ def snapshot(report):
             card['status'] = '未提供'
         cards.append(card)
     cards.sort(key=lambda card: weekly_resets.get(card['id'], float('inf')))
-    return {'date': day.isoformat(), 'started': started.isoformat(), 'cards': cards}
+    data = {'date': day.isoformat(), 'started': started.isoformat(), 'cards': cards}
+    api = report['results'].get('openai_api', {})
+    grant = credit_grant(api, day)
+    if grant:
+        data['grant'] = grant
+    elif isinstance(api, dict) and api:
+        data['grantStatus'] = '历史' if api.get('stale') else '未读取'
+    return data
 
 
 def render(template, source, output=None, expected_date=None):

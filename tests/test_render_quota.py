@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from render_quota import MARKER, render, snapshot
+from render_quota import MARKER, countdown, render, snapshot
 
 
 TEMPLATE = Path(__file__).resolve().parents[1] / 'web/quota-widget.html'
@@ -57,6 +57,17 @@ class WidgetTest(unittest.TestCase):
         cards = snapshot(self.report)['cards']
         self.assertEqual([c['id'] for c in cards], ['web', 'grok', 'codex', 'claude', 'gemini'])
         self.assertEqual(cards[2]['short']['left'], 100)
+
+    def test_countdown_uses_snapshot_and_weekly_reset(self):
+        self.results['codex']['windows'][0]['reset_at'] = '2026-12-21T02:35:00Z'
+        self.results['codex']['windows'][1]['reset_at'] = '2026-12-18T08:00:00+08:00'
+        self.results['grok']['windows'][0]['reset_at'] = '2026-12-18T10:00:00+08:00'
+        self.results['grok']['stale'] = True
+        cards = snapshot(self.report)['cards']
+        self.assertEqual(cards[0]['countdown'], '3d 4h')
+        self.assertTrue(all('countdown' not in card for card in cards[1:]))
+        self.assertEqual([countdown(n) for n in (86400, 3600, 3599, 0, -1)],
+                         ['1d', '1h', '<1h', '待刷新', '待刷新'])
 
     def test_tied_resets_keep_order_and_stale_values_sort_last(self):
         self.results['codex'].update(stale=True)

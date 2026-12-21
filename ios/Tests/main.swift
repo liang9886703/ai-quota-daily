@@ -27,3 +27,19 @@ precondition(stale.status == "数据较旧 · " + expected)
 let noReport = Reading(snapshot: empty, fetched: .now, error: nil)
 precondition(noReport.status == "等待 Mac 上报" && noReport.nextQueryDelay == 900)
 print("Update time and automatic polling OK")
+
+let grantJSON = #"{"collectedAt":1,"items":[],"grant":{"remainingCents":3250,"totalCents":5000,"received":"2026-04-01","expires":"2026-05-01"}}"#
+let grant = try JSONDecoder().decode(Snapshot.self, from: Data(grantJSON.utf8)).grant!
+precondition(grant.fraction == 0.65 && grant.left == "$32.50" && grant.total == "$50")
+precondition(grant.expiry == "05/01 到期" && snapshot.grant == nil)
+print("Optional grant and legacy snapshots OK")
+
+let first = snapshot.ordered.first!
+let reset = Date(timeIntervalSince1970: first.resetAt!)
+precondition(first.countdown(at: reset.addingTimeInterval(-76 * 3600 - 120)) == "3d 4h")
+precondition(first.countdown(at: reset.addingTimeInterval(-86400)) == "1d")
+precondition(first.countdown(at: reset.addingTimeInterval(-3600)) == "1h")
+precondition(first.countdown(at: reset.addingTimeInterval(-3599)) == "<1h")
+precondition(first.countdown(at: reset) == "待刷新")
+precondition(QuotaItem(id: "web", week: 1, resetAt: nil, fiveHour: nil, current: nil).countdown(at: reset) == "—")
+print("Weekly reset countdown OK")

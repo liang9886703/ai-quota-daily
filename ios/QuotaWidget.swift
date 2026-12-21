@@ -19,7 +19,11 @@ struct Provider: TimelineProvider {
         Task {
             let reading = await QuotaAPI.query()
             let now = Date()
-            completion(Timeline(entries: [Entry(date: now, reading: reading)],
+            // Update countdowns locally between network queries.
+            let entries = stride(from: 0.0, to: reading.nextQueryDelay, by: 300.0).map {
+                Entry(date: now.addingTimeInterval($0), reading: reading)
+            }
+            completion(Timeline(entries: entries,
                                 policy: .after(now.addingTimeInterval(reading.nextQueryDelay))))
         }
     }
@@ -31,7 +35,7 @@ struct QuotaWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: Provider()) { entry in
-            Dashboard(reading: entry.reading)
+            Dashboard(reading: entry.reading, date: entry.date)
                 .padding(.horizontal, 13).padding(.vertical, 10)
                 .containerBackground(.background, for: .widget)
         }

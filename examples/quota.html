@@ -9,7 +9,7 @@
 html,body{margin:0;background:transparent}
 body{display:grid;place-items:center;min-height:100vh;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 html.demo body{background:#181818;padding:12px}
-.widget{width:100%;max-width:720px;height:174px;min-width:0;container-type:inline-size;--bg:#262629;--ink:#f6f6f8;--less:#aaaab3;--track:#414147;--stroke:#3b3b40;--status:#6ed8ae;background:var(--bg);color:var(--ink);border:1px solid var(--stroke);border-radius:21px;overflow:hidden}
+.widget{width:100%;max-width:720px;height:214px;min-width:0;container-type:inline-size;--bg:#262629;--ink:#f6f6f8;--less:#aaaab3;--track:#414147;--stroke:#3b3b40;--status:#6ed8ae;background:var(--bg);color:var(--ink);border:1px solid var(--stroke);border-radius:21px;overflow:hidden}
 :root[data-theme="light"] .widget{--bg:#fff;--ink:#192222;--less:#626c72;--track:#e7ecee;--stroke:#dfe5e6;--status:#0e9875}
 html.demo[data-theme="light"] body{background:#f3f5f6}
 .widget{cursor:pointer;touch-action:manipulation}
@@ -27,14 +27,12 @@ h1:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sta
 #items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:123px;padding:0 9px 6px}
 .meter{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;border-radius:13px}
 .meter+.meter:before{content:"";position:absolute;left:0;top:15px;bottom:11px;width:1px;background:var(--stroke)}
-.ring{position:relative;width:74px;height:74px;display:grid;place-items:center;flex:none}
+.ring{position:relative;width:76px;height:76px;display:grid;place-items:center;flex:none}
 .ring svg{position:absolute;inset:0;width:100%;height:100%}
-.reading{font-size:19px;letter-spacing:-.7px;font-weight:620;line-height:1;position:relative;display:inline-flex;align-items:baseline;gap:1px}
-.reading.decimal{font-size:16.5px;letter-spacing:-.55px}
-.reading small{font-size:11px;font-weight:570;letter-spacing:0}
+.countdown{position:relative;font-size:13px;font-weight:620;letter-spacing:-.3px;white-space:nowrap}
 .name{display:flex;align-items:center;gap:5px;font-weight:580;letter-spacing:-.15px;font-size:13px;margin:5px 0 2px;white-space:nowrap}
 .name svg{height:15px;width:15px}
-.meta{color:var(--less);font-size:11px;white-space:nowrap;line-height:15px}
+.reset{font-size:11px;color:var(--less);white-space:nowrap;line-height:14px}
 
 .track{display:none}
 @container(max-width:580px){
@@ -42,46 +40,64 @@ header{height:42px;gap:8px;padding:4px 10px 0 14px}
 h1{font-size:13px;gap:7px}
 .period{gap:9px}.period em{display:none}.period{font-size:11px}.period i{width:8px;height:8px}
 #items{grid-template-columns:1fr;padding:1px 12px 7px;height:130px;grid-auto-rows:1fr}
-.meter{display:grid;grid-template-columns: minmax(102px,1.2fr) minmax(44px,1.6fr) 44px 78px;gap:7px;text-align:left;align-content:center;border-radius:6px;padding:0 2px}
+.meter{display:grid;grid-template-columns: minmax(102px,1.2fr) minmax(44px,1.6fr) 78px 44px;gap:7px;text-align:left;align-content:center;border-radius:6px;padding:0 2px}
 .meter+.meter:before{display:none}
 .ring svg{width:21px;height:21px;top:50%;left:0;margin-top:-10.5px}
-.ring{position:static;width:auto;height:auto;grid-column:3;grid-row:1;justify-content:end}
-.reading,.reading.decimal{font-size:13px;letter-spacing:-.2px}.reading small{font-size:11px}
+.ring{display:contents}
+.countdown{grid-column:4;grid-row:1;justify-self:end;font-size:10.5px;letter-spacing:0}
 .name{grid-column:1;grid-row:1;font-size:12px;line-height:17px;margin:0}
 .name svg{width:12px;height:12px;margin:0 2.5px}
-.meta{grid-column:4;grid-row:1;text-align:right;font-size:10.5px}
+.reset{grid-column:3;grid-row:1;text-align:right;font-size:10.5px}
 
 .track{display:grid;gap:3px;grid-column:2;grid-row:1}
 .track i{display:block;background:var(--track);height:4px;border-radius:5px;overflow:hidden}
 .track b{display:block;height:100%;border-radius:inherit}
 }
 @container(max-width:390px){
-.period em{display:none}header{gap:7px}.name{font-size:11px}.meter{grid-template-columns:98px minmax(34px,1fr) 39px 70px;gap:5px}
+.period em{display:none}header{gap:7px}.name{font-size:11px}.meter{grid-template-columns:98px minmax(34px,1fr) 70px 39px;gap:5px}
 #items{padding-inline:8px}
 }
-@container(max-width:310px){.name svg{width:12px;height:12px}.name{gap:3px}.meter{grid-template-columns:94px 1fr 34px 66px;gap:4px}.meta{font-size:10px}}
+@container(max-width:310px){.name svg{width:12px;height:12px}.name{gap:3px}.meter{grid-template-columns:94px 1fr 66px 34px;gap:4px}.reset,.countdown{font-size:10px}}
 em{font-style:normal}
 .partial h1:before{background:#f4b358;box-shadow:none}
-.missing .meta{color:#f7c67f}
-:root[data-theme="light"] .missing .meta{color:#915513}
-.missing .reading{font-size:14px;letter-spacing:0}
+.missing .countdown{color:#f7c67f}
+:root[data-theme="light"] .missing .countdown{color:#915513}
+.missing .countdown{font-size:11px}
 @container(max-width:580px){
-  .missing .reading{font-size:10px}
-  .missing .meta{font-size:10px}
+  .missing .countdown{font-size:10px}
+}
+.grant{height:40px;margin:3px 18px 0;display:flex;align-items:center;gap:10px;border-top:1px solid var(--stroke);color:var(--less);white-space:nowrap;font-size:11px;--accent:#50d5b4}
+:root[data-theme="light"] .grant{--accent:#0d947e}
+.grant b{display:flex;align-items:center;gap:4px;font-weight:400}
+.grant svg{width:13px;height:13px;color:var(--accent);opacity:.78}
+.grant i{flex:1;min-width:12px;height:3px;border-radius:4px;background:var(--track);overflow:hidden}
+.grant i span{display:block;background:var(--accent);opacity:.68;height:100%;border-radius:inherit}
+@container(max-width:430px){
+  .grant{height:36px;margin:2px 12px 0;gap:7px;font-size:10px}
+  .grant svg{width:12px;height:12px}.grant i{height:2.5px}
+}
+@container(max-width:315px){
+  .grant{margin-inline:9px;gap:5px;font-size:9.5px}
 }
 </style>
 </head>
 <body>
-<div class="widget" role="button" tabindex="0" aria-label="重播额度圆环动画" aria-describedby="items">
+<div class="widget" role="button" tabindex="0" aria-label="重播额度圆环动画" aria-describedby="items grant">
 <header>
 <h1>剩余额度</h1>
 <div class="period"><span><i></i><em>外圈</em>每周</span><span><i></i><em>内圈</em>5h</span></div>
 </header>
 <div id="items"></div>
+<div id="grant" class="grant">
+  <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 3l-4 18"/></svg>API 赠额</b>
+  <span id="amount">未读取</span>
+  <i aria-hidden="true"><span id="balance" style="width:0"></span></i>
+  <span id="expiry">—</span>
+</div>
 </div>
 <script>
 (()=>{
-const snapshot={"date":"2026-04-09","started":"2026-04-09T09:15:00+08:00","cards":[{"id":"codex","name":"Codex","provider":"官方 CLI","week":{"left":72.0,"reset":"04/09 13:00"},"short":{"left":38.0,"reset":"04/09 10:30"},"time":"04/09 09:15:00"},{"id":"claude","name":"Claude/GPT","provider":"Antigravity","week":{"left":26.0,"reset":"04/10 08:30"},"short":{"left":83.0,"reset":"04/09 12:00"},"time":"04/09 09:15:00"},{"id":"grok","name":"Grok","provider":"Premium","week":{"left":54.5,"reset":"04/11 21:00"},"short":null,"time":"04/09 09:15:00"},{"id":"gemini","name":"Gemini","provider":"Antigravity","week":{"left":91.0,"reset":"04/13 06:00"},"short":{"left":62.0,"reset":"04/09 11:30"},"time":"04/09 09:15:00"},{"id":"web","name":"Gemini Web","provider":"网页版","week":{"left":66.0,"reset":"04/14 10:00"},"short":{"left":82.0,"reset":"04/09 13:15"},"time":"04/09 09:15:00","current":true}]};
+const snapshot={"date":"2026-04-09","started":"2026-04-09T09:15:00+08:00","cards":[{"id":"codex","name":"Codex","provider":"官方 CLI","week":{"left":72.0,"reset":"04/09 13:00"},"short":{"left":38.0,"reset":"04/09 10:30"},"time":"04/09 09:15:00","countdown":"3h"},{"id":"claude","name":"Claude/GPT","provider":"Antigravity","week":{"left":26.0,"reset":"04/10 08:30"},"short":{"left":83.0,"reset":"04/09 12:00"},"time":"04/09 09:15:00","countdown":"23h"},{"id":"grok","name":"Grok","provider":"Premium","week":{"left":54.5,"reset":"04/11 21:00"},"short":null,"time":"04/09 09:15:00","countdown":"2d 11h"},{"id":"gemini","name":"Gemini","provider":"Antigravity","week":{"left":91.0,"reset":"04/13 06:00"},"short":{"left":62.0,"reset":"04/09 11:30"},"time":"04/09 09:15:00","countdown":"3d 20h"},{"id":"web","name":"Gemini Web","provider":"网页版","week":{"left":66.0,"reset":"04/14 10:00"},"short":{"left":82.0,"reset":"04/09 13:15"},"time":"04/09 09:15:00","countdown":"5d","current":true}],"grant":{"remainingCents":3250,"totalCents":5000,"received":"2026-04-01","expires":"2026-05-01"}};
 const $=id=>document.getElementById(id);
 const root=document.documentElement;
 if(window.self===window.top)root.classList.add('demo');
@@ -122,14 +138,24 @@ function bar(n,colors){
  return '<i><b style="width:'+n+'%;background:linear-gradient(90deg,'+colors.join(',')+')"></b></i>';
 }
 
-function percent(n){
- return Number(n.toFixed(1)).toString();
-}
 function describe(label,reading){
  if(!reading)return label+'未提供';
  return label+'剩余 '+reading.left+'% · '+(reading.reset?reading.reset+' 重置':'未提供重置时间');
 }
+function paintGrant(){
+ const g=snapshot.grant;
+ if(!g){
+   $('amount').textContent=snapshot.grantStatus||'未读取';
+   return;
+ }
+ const usd=cents=>'$'+(cents/100).toFixed(cents%100?2:0);
+ $('amount').textContent=usd(g.remainingCents)+' / '+usd(g.totalCents);
+ $('balance').style.width=(100*g.remainingCents/g.totalCents)+'%';
+ $('expiry').textContent=g.expires.slice(5).replace('-','/')+' 到期';
+ $('grant').title='OpenAI API · '+g.received+' 到账 · 已用 '+usd(g.totalCents-g.remainingCents)+' · '+g.expires+' 到期';
+}
 function paint(){
+ paintGrant();
  snapshot.cards.forEach(r=>{
    const el=document.createElement('div');
    $('items').append(el);
@@ -140,27 +166,17 @@ function paint(){
    el.className='meter'+(r.status?' missing':'');
    el.setAttribute('aria-label',title);
    el.title=title;
-   const value=r.week?percent(r.week.left):'';
    // Only static SVG markup and numeric CSS values enter innerHTML.
-   el.innerHTML='<div class="ring">'+ring(r,five)+'<span class="reading"></span></div>'+
-     '<span class="name">'+icon(r.id)+'</span><span class="meta"></span>'+
+   el.innerHTML='<div class="ring">'+ring(r,five)+
+     '<span class="countdown"></span></div>'+
+     '<span class="name">'+icon(r.id)+'</span><span class="reset"></span>'+
      '<span class="track">'+bar(r.week?.left??0,palettes[r.id])+
      (five?bar(five.left,palettes[r.id].map(tint)):'')+'</span>';
    el.querySelector('.name').append(r.id==='gemini' ? r.provider : r.name);
-   const reading=el.querySelector('.reading');
-   const caption=el.querySelector('.meta');
-   if(r.status){
-     reading.textContent=r.status;
-     caption.textContent=r.status==='历史'?r.time.slice(0,11):'暂无读数';
-     return;
-   }
-   if(!r.week){
-     reading.textContent='—';
-   }else{
-     reading.classList.toggle('decimal',value.length>3);
-     reading.append(value,Object.assign(document.createElement('small'),{textContent:'%'}));
-   }
-   caption.textContent=r.week?.reset||'未提供';
+   el.querySelector('.countdown').textContent=r.status||r.countdown||'—';
+   const caption=el.querySelector('.reset');
+   if(r.status==='历史') caption.textContent=r.time.slice(0,11);
+   else caption.textContent=r.week?.reset||(r.status?'暂无读数':'未提供');
  });
 }
 

@@ -32,7 +32,12 @@ INTERVAL = 300
 def snapshot(results, collected_at):
     items = {key: dict(id=key, week=None, resetAt=None, fiveHour=None, current=None)
              for key in IDS}
+    data = {'collectedAt': collected_at, 'items': list(items.values())}
     for provider, windows in results.items():
+        if provider == 'openai_api':
+            if len(windows) == 1 and 'grant' in windows[0]:
+                data['grant'] = windows[0]['grant']
+            continue
         for w in windows:
             group, _, period = w['label'].rpartition(' · ')
             key = provider
@@ -52,7 +57,7 @@ def snapshot(results, collected_at):
                 item['fiveHour'] = value
             elif key == 'web' and period.lower() in ('当前用量', 'current usage'):
                 item['current'] = value
-    return {'collectedAt': collected_at, 'items': list(items.values())}
+    return data
 
 
 def collect(state):
@@ -148,7 +153,7 @@ def install(args):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)
         (stage / 'runtime/bin').mkdir(parents=True)
-        for source_file in (COLLECTOR / 'quota.py', COLLECTOR / 'quota.command',
+        for source_file in (COLLECTOR / 'grants.py', COLLECTOR / 'quota.py', COLLECTOR / 'quota.command',
                             COLLECTOR / 'quota_snapshot.py', SERVER / 'quota_wire.py', Path(__file__)):
             shutil.copy2(source_file, stage / 'runtime' / source_file.name)
         for name in ('agy', 'grok'):

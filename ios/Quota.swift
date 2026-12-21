@@ -8,6 +8,17 @@ struct QuotaItem: Codable, Identifiable {
     let fiveHour: Double?
     let current: Double?
 
+    func countdown(at date: Date) -> String {
+        guard let resetAt else { return "—" }
+        let seconds = resetAt - date.timeIntervalSince1970
+        guard seconds > 0 else { return "待刷新" }
+        let hours = Int(seconds / 3600)
+        if hours == 0 { return "<1h" }
+        if hours < 24 { return "\(hours)h" }
+        let days = "\(hours / 24)d"
+        return hours % 24 == 0 ? days : days + " \(hours % 24)h"
+    }
+
     var title: String {
         switch id {
         case "codex": return "Codex"
@@ -19,9 +30,33 @@ struct QuotaItem: Codable, Identifiable {
     }
 }
 
+struct APIGrant: Codable {
+    let remainingCents: Int
+    let totalCents: Int
+    let received: String
+    let expires: String
+
+    var fraction: Double {
+        guard totalCents > 0 else { return 0 }
+        return min(1, max(0, Double(remainingCents) / Double(totalCents)))
+    }
+
+    private func usd(_ cents: Int) -> String {
+        cents % 100 == 0 ? "$" + String(cents / 100) : String(format: "$%.2f", Double(cents) / 100)
+    }
+
+    var left: String { usd(remainingCents) }
+    var total: String { usd(totalCents) }
+
+    var expiry: String {
+        String(expires.suffix(5)).replacingOccurrences(of: "-", with: "/") + " 到期"
+    }
+}
+
 struct Snapshot: Codable {
     let collectedAt: TimeInterval?
     let items: [QuotaItem]
+    var grant: APIGrant? = nil
 
     static let empty = Snapshot(collectedAt: nil, items: [])
 

@@ -52,7 +52,7 @@ class LiveTests(unittest.TestCase):
                 self.assertIsNone(live.collect(state))
                 check.assert_not_called()
             self.assertTrue(valid_snapshot(live.collect(state)))
-            self.assertEqual(check.call_count, 4)
+            self.assertEqual(check.call_count, len(live.quota.SOURCES))
             self.assertEqual(list(state.iterdir()), [state / 'run.lock'])
 
     def test_poll_interval(self):

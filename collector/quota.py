@@ -12,18 +12,27 @@ from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from grants import parse_grant
+
 
 TZ = ZoneInfo('Asia/Shanghai')
 BIN = Path(__file__).resolve().parent / 'bin'
 PROFILE = Path.home() / 'Library/Application Support/QuotaCheck/Gemini'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 URL = 'https://gemini.google.com/usage'
+API_PROFILE = PROFILE.parent / 'OpenAI'
+API_URL = 'https://platform.openai.com/settings/organization/billing/credit-grants'
 SOURCES = {
     'codex': ('codex_cli', 'remaining'),
     'antigravity': ('agy_usage', 'remaining'),
     'grok': ('grok_usage', 'remaining'),
     'gemini_web': ('gemini_usage_page', 'used'),
 }
+
+
+# Separate opt-in profile. Never read or copy the user's normal browser profile.
+if (API_PROFILE / 'enabled').is_file():
+    SOURCES['openai_api'] = ('openai_credit_grants', 'remaining')
 
 
 class QueryError(Exception):
@@ -47,7 +56,7 @@ def classify(message):
 
 def run(*args):
     try:
-        proc = subprocess.run(args, cwd=BIN, timeout=35, capture_output=True,
+        proc = subprocess.run(args, cwd=BIN if BIN.is_dir() else BIN.parent, timeout=35, capture_output=True,
                               text=True, errors='replace')
     except subprocess.TimeoutExpired:
         raise QueryError('timeout') from None
@@ -259,8 +268,8 @@ def parse_gemini(words):
     return rows
 
 
-def gemini_web():
-    lock = PROFILE / 'SingletonLock'
+def chrome_page(profile, url):
+    lock = profile / 'SingletonLock'
     if lock.is_symlink():
         host, _, pid = os.readlink(lock).rpartition('-')
         if host != socket.gethostname() or not pid.isdecimal():
@@ -271,15 +280,38 @@ def gemini_web():
             pass  # Chrome can recover its own orphaned lock.
         else:
             raise QueryError('chrome_in_use')
-    html = run(CHROME, '--headless=new', '--user-data-dir=' + str(PROFILE),
+    # The billing table loads asynchronously after the initial document.
+    wait = ['--virtual-time-budget=10000'] if url == API_URL else []
+    return run(CHROME, '--headless=new', '--user-data-dir=' + str(profile),
                '--disable-background-mode', '--disable-sync', '--no-first-run',
-               '--disable-extensions', '--timeout=15000', '--dump-dom', URL)
+               '--disable-extensions', '--timeout=15000', *wait, '--dump-dom', url)
+
+
+def gemini_web():
+    html = chrome_page(PROFILE, URL)
     page = Page()
     page.feed(html)
     return parse_gemini(page.words)
 
 
-QUERIES = {'codex': codex, 'antigravity': antigravity, 'grok': grok, 'gemini_web': gemini_web}
+def openai_api():
+    if not API_PROFILE.is_dir():
+        raise QueryError('auth')
+    html = chrome_page(API_PROFILE, API_URL)
+    grant = parse_grant(html, datetime.now(TZ).date())
+    if grant is None:
+        page = Page()
+        page.feed(html)
+        if any(re.fullmatch('登录|sign in|log in|email address|邮箱地址', w, re.I) for w in page.words):
+            raise QueryError('auth')
+        if any('No credit grants found' in w for w in page.words):
+            raise QueryError('no_grant')
+        raise QueryError('page_incomplete')
+    row = window('API 赠额', 100 * grant['remainingCents'] / grant['totalCents'], 'remaining')
+    return [dict(row, grant=grant)]
+
+
+QUERIES = {'openai_api': openai_api, 'codex': codex, 'antigravity': antigravity, 'grok': grok, 'gemini_web': gemini_web}
 
 
 def query(provider):

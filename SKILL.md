@@ -9,7 +9,7 @@ description: 采集 Mac 上的 AI 订阅额度，导出 JSON，生成可嵌入�
 
 | 任务 | 入口 | 验收 |
 | --- | --- | --- |
-| 登录和诊断 | [采集工具](README.md#mac-采集工具) | 四个来源都能查询 |
+| 登录和诊断 | [采集工具](README.md#mac-采集工具) | 四个来源都能查询，可选 [API 赠额](README.md#可选的-openai-api-赠额) |
 | 输出本地 JSON | `/usr/bin/python3 -B collector/quota_snapshot.py` | 检查各来源状态和采集时间 |
 | 生成网页组件 | [渲染说明](README.md#生成-html) | 传入模板和 JSON，确认浏览器显示五项额度 |
 | 部署和验证中转 | [服务器与 SSH](DEPLOY.md#2-部署中转服务) | 匿名查询 403，公网写入 405，带密钥查询 200 |
