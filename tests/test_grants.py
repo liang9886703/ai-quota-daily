@@ -1,10 +1,13 @@
 """All amounts and page fragments are synthetic."""
 import json
 import unittest
+import tempfile
+from pathlib import Path
 from datetime import date, datetime
 from unittest.mock import patch
 
 import live_quota
+from billing_page import VerificationPending
 import quota
 import quota_snapshot
 from grants import parse_grant
@@ -59,6 +62,48 @@ class GrantTests(unittest.TestCase):
         service['stale'] = True
         self.assertNotIn('grant', snapshot(report))
         self.assertEqual(snapshot(report)['grantStatus'], '历史')
+
+    def test_widget_and_phone_share_one_grant_read(self):
+        now = datetime.fromisoformat(STAMP)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(quota.SOURCES, openai_api=('openai_credit_grants', 'remaining')), \
+                patch.object(quota_snapshot, 'datetime') as clock, \
+                patch.object(live_quota.time, 'time', return_value=now.timestamp()), \
+                patch.object(quota_snapshot, 'query') as query:
+            clock.now.return_value = now
+            query.side_effect = lambda k: [dict(label='API 赠额', grant=CREDIT)] if k == 'openai_api' else []
+            state = Path(directory)
+            data = live_quota.collect(state, local_widget=True)
+            self.assertEqual(query.call_count, len(quota.SOURCES))
+            self.assertTrue(valid_snapshot(data))
+            html = (state / 'Live/QuotaCheck.html').read_text()
+            widget = json.JSONDecoder().raw_decode(html.split('const snapshot=', 1)[1])[0]
+            self.assertEqual(widget['grant'], CREDIT)
+            self.assertEqual(data['grant'], widget['grant'])
+            self.assertFalse(list(state.rglob('*.json')))
+            with patch('render_quota.render_report', side_effect=OSError):
+                self.assertEqual(live_quota.collect(state, local_widget=True)['grant'], CREDIT)
+
+    def test_api_waits_for_dedicated_billing_table(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(quota, 'API_PROFILE', Path(directory)), \
+                patch('billing_page.billing_table', return_value=PAGE) as table, \
+                patch.object(quota, 'datetime') as clock:
+            clock.now.return_value = datetime.fromisoformat(STAMP)
+            self.assertEqual(quota.query('openai_api')[0]['grant'], CREDIT)
+            table.assert_called_once_with(quota.CHROME, Path(directory), quota.API_URL)
+            table.side_effect = TimeoutError
+            with self.assertRaisesRegex(quota.QueryError, 'timeout'):
+                quota.query('openai_api')
+
+    def test_verification_does_not_trigger_an_immediate_retry(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(quota, 'API_PROFILE', Path(directory)), \
+                patch('billing_page.billing_table', side_effect=VerificationPending) as table:
+            rows, attempts = quota_snapshot.check('openai_api')
+            self.assertFalse(rows)
+            self.assertEqual(attempts[-1]['error_code'], 'verification_pending')
+            self.assertEqual(table.call_count, 1)
 
     def test_missing_page_does_not_supply_zero(self):
         with patch.object(quota, 'API_PROFILE'), patch.object(quota, 'chrome_page') as page:

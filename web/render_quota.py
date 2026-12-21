@@ -136,15 +136,23 @@ def snapshot(report):
 
 
 def render(template, source, output=None, expected_date=None):
+    report = json.loads(source.read_text(encoding='utf-8-sig'))
+    match = re.fullmatch(r'quotacheck-(\d{4}-\d{2}-\d{2})\.json', source.name)
+    if (match and match[1] != report['date']) or (expected_date and expected_date != report['date']):
+        raise ValueError('JSON 日期与指定日期或文件名不符')
+    target = output or Path.cwd() / f"quotacheck-{date.fromisoformat(report['date'])}.html"
+    if target.resolve() == source.resolve():
+        raise ValueError('请指定独立的 HTML 输出文件，不能覆盖输入')
+    return render_report(template, report, target)
+
+
+def render_report(template, report, target):
+    """Render directly from memory so Live never needs to archive raw JSON."""
+    data = snapshot(report)
     html = template.read_text(encoding='utf-8')
     if html.count(MARKER) != 1:
         raise ValueError(f'HTML 模板必须包含唯一的 {MARKER} 占位符')
-    data = snapshot(json.loads(source.read_text(encoding='utf-8-sig')))
-    match = re.fullmatch(r'quotacheck-(\d{4}-\d{2}-\d{2})\.json', source.name)
-    if (match and match[1] != data['date']) or (expected_date and expected_date != data['date']):
-        raise ValueError('JSON 日期与指定日期或文件名不符')
-    target = output or Path.cwd() / f"quotacheck-{data['date']}.html"
-    if target.suffix.lower() not in ('.html', '.htm') or target.resolve() in (template.resolve(), source.resolve()):
+    if target.suffix.lower() not in ('.html', '.htm') or target.resolve() == template.resolve():
         raise ValueError('请指定独立的 HTML 输出文件，不能覆盖输入')
     payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
     target.parent.mkdir(parents=True, exist_ok=True)

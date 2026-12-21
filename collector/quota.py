@@ -280,11 +280,17 @@ def chrome_page(profile, url):
             pass  # Chrome can recover its own orphaned lock.
         else:
             raise QueryError('chrome_in_use')
-    # The billing table loads asynchronously after the initial document.
-    wait = ['--virtual-time-budget=10000'] if url == API_URL else []
+    if url == API_URL:
+        from billing_page import VerificationPending, billing_table
+        try:
+            return billing_table(CHROME, profile, url)
+        except VerificationPending:
+            raise QueryError('verification_pending') from None
+        except TimeoutError:
+            raise QueryError('timeout') from None
     return run(CHROME, '--headless=new', '--user-data-dir=' + str(profile),
                '--disable-background-mode', '--disable-sync', '--no-first-run',
-               '--disable-extensions', '--timeout=15000', *wait, '--dump-dom', url)
+               '--disable-extensions', '--timeout=15000', '--dump-dom', url)
 
 
 def gemini_web():

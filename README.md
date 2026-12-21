@@ -72,11 +72,13 @@ umask 077
 
 ### 可选的 OpenAI API 赠额
 
-通过专用 Chrome 读取 [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) 表格的 Balance 列。无需 API key。先在账单概览确认已关联订阅，并确认只有一笔有效赠额。该表没有逐笔标识赠额来源，采集器无法区分唯一一笔赠额是否来自其他活动。多笔有效记录时跳过，不合计充值余额或猜测来源。
+采集器在专用 Chrome 的最小化窗口中等待账单页加载，随后读取 [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) 表格的 Balance 列。无需 API key。先在账单概览确认已关联订阅，并确认只有一笔有效赠额。该表没有逐笔标识赠额来源，采集器无法区分唯一一笔赠额是否来自其他活动。多笔有效记录时跳过，不合计充值余额或猜测来源。
 
 1. 运行 `./collector/quota.command login api`，在新窗口登录并选中关联订阅的组织。确认发放日、余额、到期日后按 ⌘Q 退出专用实例。
 2. 运行 `./collector/quota.command api` 核对读数。首次单独查询成功后，新启动的采集进程会包含该来源。专用资料保存在 `~/Library/Application Support/QuotaCheck/OpenAI`。
 3. 运行 `./collector/quota.command disable api` 可以停止后续采集，保留登录。常驻进程需要重启。
+
+如果日志出现 `verification_pending`，表示账单页仍在等待网站验证。本轮跳过赠额，其他来源照常上报。可用 `./collector/quota.command login api` 打开专用窗口完成验证，退出后重新查询。
 
 启用后，已配置的日报或手机上报也会包含金额和日期。已部署的手机链路请先更新服务端的 `quota_wire.py` 并重启服务，再更新 Mac 采集任务和 iPhone 客户端。旧服务会拒绝带新字段的请求。旧快照仍可正常读取。
 
@@ -155,6 +157,8 @@ python3 -B client/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587 --on
 ### 实时任务维护
 
 SSH 和 Tailscale 均支持 `--once` 单次运行，省略时在前台每 300 秒采集。退出码 0 表示上传成功，1 表示失败，2 表示锁忙跳过。失败不排队。将 `--once` 换成 `--install` 可注册当前用户的 LaunchAgent，登录时立即执行，此后每 300 秒运行。升级或切换传输方式时重新执行 `--install`，可用 `--bin-dir` 指定已有的 agy 和 Grok 工具目录。
+
+在安装命令中加上 `--local-widget`，每轮会用同一份读数更新 `~/Library/Application Support/QuotaCheck/Live/QuotaCheck.html`，无需重复查询。网页包含个人额度信息，仅供本机查看。打开后刷新页面即可查看最新一轮结果。重新安装时保留该参数。
 
 升级时会沿用同一运行目录的已有任务名。旧安装先用 `launchctl list | grep -F .quotacheck-live` 查看实际名称，替换下方的 `label`。
 

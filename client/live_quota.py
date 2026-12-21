@@ -9,21 +9,22 @@ import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 # A checkout keeps the components separate. LaunchAgent installs a flat runtime.
 HERE = Path(__file__).resolve().parent
-COLLECTOR = SERVER = HERE
+COLLECTOR = SERVER = WEB = HERE
 if not (HERE / 'quota_snapshot.py').is_file():
     COLLECTOR = HERE.parent / 'collector'
     SERVER = HERE.parent / 'server'
-    sys.path[:0] = [str(COLLECTOR), str(SERVER)]
+    WEB = HERE.parent / 'web'
+    sys.path[:0] = [str(COLLECTOR), str(SERVER), str(WEB)]
 
 import quota
-from quota_snapshot import STATE, check
+import quota_snapshot
+from quota_snapshot import STATE
 from quota_wire import IDS, PATH, PORT, UPLOAD_SOCKET, tail_ip, valid_snapshot
 
 INTERVAL = 300
@@ -60,14 +61,25 @@ def snapshot(results, collected_at):
     return data
 
 
-def collect(state):
+def collect(state, *, local_widget=False):
     with (state / 'run.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return None
-        with ThreadPoolExecutor(len(quota.SOURCES)) as pool:
-            rows = {k: result[0] for k, result in zip(quota.SOURCES, pool.map(check, quota.SOURCES))}
+        report = quota_snapshot.collect(mode='scheduled')
+        results = report['results']
+        if local_widget:
+            try:
+                from render_quota import render_report
+                render_report(WEB / 'quota-widget.html', report, state / 'Live/QuotaCheck.html')
+                api = results.get('openai_api', {})
+                print(datetime.now().isoformat(timespec='seconds'), 'widget', report['status'],
+                      'api', api.get('error_code') or api.get('status', 'disabled'), flush=True)
+            except (ImportError, OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as error:
+                # A local rendering error must not interrupt phone updates.
+                print('Local widget failed:', type(error).__name__, flush=True)
+        rows = {key: item['windows'] for key, item in results.items() if item['status'] == 'ok'}
         return snapshot(rows, int(time.time()))
 
 
@@ -137,6 +149,8 @@ def install(args):
             raise SystemExit('Run bash collector/install.command first or specify --bin-dir')
         subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(source / name)], check=True)
     command = ['/usr/bin/python3', '-B', str(runtime / 'live_quota.py'), '--once']
+    if args.local_widget:
+        command.append('--local-widget')
     if args.ssh:
         command.extend(['--ssh', args.ssh])
         if args.identity:
@@ -153,8 +167,9 @@ def install(args):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         stage = Path(tmp)
         (stage / 'runtime/bin').mkdir(parents=True)
-        for source_file in (COLLECTOR / 'grants.py', COLLECTOR / 'quota.py', COLLECTOR / 'quota.command',
-                            COLLECTOR / 'quota_snapshot.py', SERVER / 'quota_wire.py', Path(__file__)):
+        for source_file in (COLLECTOR / 'billing_page.py', COLLECTOR / 'grants.py', COLLECTOR / 'quota.py',
+                            COLLECTOR / 'quota.command', COLLECTOR / 'quota_snapshot.py', SERVER / 'quota_wire.py',
+                            WEB / 'render_quota.py', WEB / 'quota-widget.html', Path(__file__)):
             shutil.copy2(source_file, stage / 'runtime' / source_file.name)
         for name in ('agy', 'grok'):
             subprocess.run(['/bin/cp', '-cp', str(source / name), str(stage / 'runtime/bin' / name)], check=True)
@@ -200,6 +215,8 @@ def main():
     target.add_argument('--ssh', help='SSH destination, e.g. user@host')
     parser.add_argument('--identity', type=Path, help='SSH private key path')
     parser.add_argument('--bin-dir', type=Path, help='Directory containing agy and grok')
+    parser.add_argument('--local-widget', action='store_true',
+                        help='Write a private Live/QuotaCheck.html from the same readings')
     parser.add_argument('--port', type=int, default=PORT)
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--once', action='store_true')
@@ -224,7 +241,7 @@ def main():
     while True:
         start = time.monotonic()
         try:
-            data = collect(STATE)
+            data = collect(STATE, local_widget=args.local_widget)
             if data is not None and args.ssh:
                 publish_ssh(args.ssh, args.identity, data)
             elif data is not None:

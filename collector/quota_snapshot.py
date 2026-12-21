@@ -58,7 +58,7 @@ def collect(*, now=None, providers=None, report=None, fallback=None, mode='manua
     fallback = fallback or {}
     providers = list(SOURCES) if providers is None else providers
     results = report.setdefault('results', {})
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(len(SOURCES)) as pool:
         jobs = {key: pool.submit(check, key) for key in providers}
         for key, job in jobs.items():
             rows, history = job.result()

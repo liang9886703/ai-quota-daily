@@ -61,6 +61,8 @@ ssh-keygen -lf "$SSH_KEY_PATH.pub"
 restrict,command="/usr/bin/curl -q --noproxy '*' --unix-socket /run/quotacheck/upload.sock -fsS --max-time 10 -o /dev/null -w '%{http_code}' -X PUT --data-binary @- http://localhost/v1/quota" ssh-ed25519 REPLACE_WITH_PUBLIC_KEY quotacheck-live-upload-only
 ```
 
+已安装的服务启用 API 赠额时，先备份并更新服务器上的 `/opt/quotacheck/quota_wire.py`，重启 `quotacheck`，再升级 Mac 和 iPhone。旧版校验器会拒收含 `grant` 的快照。Mac 的安装命令可加 `--local-widget` 同步生成私有网页。
+
 第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。已有任务升级时，下面的 `label` 应使用安装命令输出的实际任务名。
 
 ```bash

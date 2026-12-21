@@ -45,7 +45,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual((web['week'], web['current'], web['fiveHour']), (96, 93, None))
 
     def test_shared_lock_and_no_archive(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(live, 'check', return_value=([], [])) as check:
+        with tempfile.TemporaryDirectory() as folder, patch.object(live.quota_snapshot, 'query', return_value=[]) as check:
             state = Path(folder)
             with (state / 'run.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
@@ -111,7 +111,7 @@ class LiveTests(unittest.TestCase):
 
     def test_standalone_install(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(live.subprocess, 'run') as run, \
-                patch('sys.argv', ['live', '--ssh', 'quota-host', '--install']), \
+                patch('sys.argv', ['live', '--ssh', 'quota-host', '--install', '--local-widget']), \
                 patch.object(Path, 'home', return_value=Path(temp)), \
                 patch.object(live.quota, 'find_codex', return_value='/test/codex'), \
                 patch.object(live.quota, 'BIN', Path(temp) / 'tools'), \
@@ -126,10 +126,11 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(job['EnvironmentVariables']['QUOTACHECK_CODEX_CLI'], '/test/codex')
             self.assertEqual(job['StartInterval'], 300)
             self.assertTrue(job['RunAtLoad'])
-            self.assertEqual(job['ProgramArguments'][-3:], ['--once', '--ssh', 'quota-host'])
+            self.assertEqual(job['ProgramArguments'][-4:], ['--once', '--local-widget', '--ssh', 'quota-host'])
             path = Path(job['ProgramArguments'][2])
             self.assertTrue(path.is_file())
-            for name in ('quota_snapshot.py', 'quota.py', 'quota.command', 'quota_wire.py'):
+            for name in ('quota_snapshot.py', 'quota.py', 'quota.command', 'quota_wire.py',
+                         'grants.py', 'billing_page.py', 'render_quota.py', 'quota-widget.html'):
                 self.assertTrue(path.with_name(name).is_file(), name)
             self.assertEqual(path.with_name('quota_wire.py').read_bytes(),
                              (live.SERVER / 'quota_wire.py').read_bytes())
