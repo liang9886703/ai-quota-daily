@@ -5,6 +5,7 @@ import json
 import os
 import re
 import tempfile
+from decimal import Decimal, localcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -57,22 +58,19 @@ def countdown(seconds):
     return f'{days}d {hours}h' if hours else f'{days}d'
 
 
-def credit_grant(service, day):
-    if (not isinstance(service, dict) or service.get('status') != 'ok' or service.get('stale')
-            or not isinstance(service.get('windows'), list) or len(service['windows']) != 1):
-        return None
-    try:
-        if local_time(service['collected_at']).date() != day:
-            return None
-        grant = service['windows'][0]['grant']
-        left, total = grant['remainingCents'], grant['totalCents']
-        start, end = (date.fromisoformat(grant[k]) for k in ('received', 'expires'))
-        if (type(left) is int and type(total) is int and 0 <= left <= total <= 99999999999
-                and total and start <= day <= end):
-            return dict(remainingCents=left, totalCents=total, received=start.isoformat(), expires=end.isoformat())
-    except (KeyError, TypeError, ValueError, AttributeError):
-        pass
-    return None
+def budget_row(costs):
+    """Only the live client passes its validated, private wire summary."""
+    with localcontext() as ctx:
+        ctx.prec = 42
+        spent = Decimal(costs['spentUSD'])
+        delta = Decimal(100) - spent
+        def money(value):
+            if 0 < abs(value) < Decimal('0.01'):
+                return ('-' if value < 0 else '') + '<$0.01'
+            return f'${value:.2f}'
+        return dict(month=costs['month'], asOf=costs['asOf'], exact=costs['spentUSD'],
+                    spent=money(spent), difference=money(abs(delta)), over=delta < 0,
+                    percent=float(min(100, max(0, spent))))
 
 
 def snapshot(report):
@@ -84,7 +82,20 @@ def snapshot(report):
         raise ValueError('快照日期与北京时间不一致')
     cards = []
     weekly_resets = {}
-    for key, ident, name, provider in CARDS:
+    # v1 and earlier v2 files had no subscription descriptors.
+    descriptors = [(key, sub) for key, item in report['results'].items()
+                   for sub in item.get('subscriptions', [])]
+    dynamic = report.get('subscriptions_version') == 1 or any('subscriptions' in item for item in report['results'].values())
+    if not dynamic:
+        descriptors = [(key, dict(id=ident, name=name, provider=provider,
+                        group=name if key == 'antigravity' else ''))
+                       for key, ident, name, provider in CARDS]
+    for key, sub in sorted(descriptors, key=lambda pair: pair[1].get('order', 100)):
+        ident, name = sub['id'], sub['name']
+        if not re.fullmatch('[a-z][a-z0-9_-]{0,31}', ident) or not re.fullmatch(
+                '#[A-Fa-f0-9]{6}', sub.get('color', '#4285ff')):
+            raise ValueError('Invalid subscription metadata')
+        provider = sub.get('provider', key)
         service = report['results'].get(key, {})
         if key == 'codex' and service.get('source') != 'codex_cli':
             provider = 'Codex 订阅'
@@ -95,17 +106,20 @@ def snapshot(report):
         stale = service.get('stale') or service.get('status') != 'ok' or not stamp or stamp.date() != day
         card = dict(id=ident, name=name, provider=provider, week=None, short=None,
                     time=stamp.strftime('%m/%d %H:%M:%S') if stamp else '')
+        if dynamic:
+            card['color'] = sub['color']
         for window in service.get('windows', []):
             group, _, period = window['label'].rpartition(' · ')
-            if key == 'antigravity' and group != name:
+            if sub.get('group') and group != sub['group']:
                 continue
             if key == 'grok' and group in ('Premium', 'Premium+', 'SuperGrok'):
                 card['provider'] = group
-            if period.lower() in ('每周', '每周限额', 'weekly limit', 'weekly'):
+            kind = window.get('kind')
+            if kind == 'weekly' or period.lower() in ('每周', '每周限额', 'weekly limit', 'weekly'):
                 slot = 'week'
-            elif period.lower() in ('5 小时', '5小时', '5 hours', '5 hour'):
+            elif kind == '5h' or period.lower() in ('5 小时', '5小时', '5 hours', '5 hour'):
                 slot = 'short'
-            elif key == 'gemini_web' and period.lower() in ('当前用量', 'current usage'):
+            elif kind == 'current' or period.lower() in ('当前用量', 'current usage'):
                 slot = 'short'
                 card['current'] = True
             else:
@@ -126,12 +140,6 @@ def snapshot(report):
         cards.append(card)
     cards.sort(key=lambda card: weekly_resets.get(card['id'], float('inf')))
     data = {'date': day.isoformat(), 'started': started.isoformat(), 'cards': cards}
-    api = report['results'].get('openai_api', {})
-    grant = credit_grant(api, day)
-    if grant:
-        data['grant'] = grant
-    elif isinstance(api, dict) and api:
-        data['grantStatus'] = '历史' if api.get('stale') else '未读取'
     return data
 
 
@@ -146,9 +154,11 @@ def render(template, source, output=None, expected_date=None):
     return render_report(template, report, target)
 
 
-def render_report(template, report, target):
-    """Render directly from memory so Live never needs to archive raw JSON."""
+def render_report(template, report, target, *, private=False, private_costs=None):
+    """Render a supplied report without querying providers."""
     data = snapshot(report)
+    if private:
+        data['budget'] = budget_row(private_costs) if private_costs else None
     html = template.read_text(encoding='utf-8')
     if html.count(MARKER) != 1:
         raise ValueError(f'HTML 模板必须包含唯一的 {MARKER} 占位符')
