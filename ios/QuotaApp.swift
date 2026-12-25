@@ -20,10 +20,16 @@ private struct Home: View {
             List {
                 Section {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
-                        Dashboard(reading: reading, date: context.date)
+                        Dashboard(reading: reading, date: context.date, compact: false)
                     }.frame(height: 145)
                 } footer: {
-                    Text("按周额度重置时间排序，时间为北京时间。横线表示暂无数据。")
+                    VStack(alignment: .leading) {
+                        Text("周额度重置时间以北京时间显示。API 预算按 UTC 自然月统计，每月 1 日北京时间 08:00 切换。")
+                        if reading.error == nil, let cost = reading.snapshot.costs?.current(at: .now) {
+                            Text("API 已消费 $" + cost.spentUSD + " · 查询截至 " +
+                                 Reading.clock(cost.asOf, format: "MM/dd HH:mm") + " 北京时间")
+                        }
+                    }
                 }
                 Section("只读服务") {
                     Text(QuotaAPI.url?.absoluteString ?? "尚未配置服务地址").font(.caption.monospaced())

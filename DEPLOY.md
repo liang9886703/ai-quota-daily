@@ -61,16 +61,18 @@ ssh-keygen -lf "$SSH_KEY_PATH.pub"
 restrict,command="/usr/bin/curl -q --noproxy '*' --unix-socket /run/quotacheck/upload.sock -fsS --max-time 10 -o /dev/null -w '%{http_code}' -X PUT --data-binary @- http://localhost/v1/quota" ssh-ed25519 REPLACE_WITH_PUBLIC_KEY quotacheck-live-upload-only
 ```
 
-已安装的服务启用 API 赠额时，先备份并更新服务器上的 `/opt/quotacheck/quota_wire.py`，重启 `quotacheck`，再升级 Mac 和 iPhone。旧版校验器会拒收含 `grant` 的快照。Mac 的安装命令可加 `--local-widget` 同步生成私有网页。
+**切换 API 月消费**。先核实[固定任务授权](README.md#可选的-openai-api-月消费)，备份服务器两个 Python 文件、Mac 的 Live 和 Daily 运行副本及对应 plist，留存原有手机工程和签名配置。备份仅保存在受限目录。保持旧版采集运行。部署新版 `quota_server.py` 和 `quota_wire.py` 并重启服务，确认原有读写路径正常后再更新 iPhone。更新 Mac 运行副本。配置任务名，运行 `./collector/quota.command api` 单独验收后再开启定时费用查询。Mac 安装命令加 `--local-widget` 可同步生成私有网页。
 
-第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。已有任务升级时，下面的 `label` 应使用安装命令输出的实际任务名。
+若要回滚，先移走非敏感的任务名文件，确认后续上报不带费用。按需恢复备份的程序和任务定义，重启对应服务。旧采集器可能仍会使用原网页登录配置，恢复旧版前应先停用它的网页来源。无需回填历史快照或修改其他来源。
+
+第一次连接前通过可信管理通道核对并保存 SSH_DEST 的主机公钥。用该密钥输入无效快照时应收到 400，不能执行其他命令。随后在 Mac 执行一次真实采集，再注册任务。已有任务升级时跳过单次采集。使用日报集成时由私有安装器统一升级。
 
 ```bash
-/usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
-/usr/bin/python3 -B client/live_quota.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --install
-label=local.quotacheck-live
+/usr/bin/python3 -B client/quotacheck.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --once
+/usr/bin/python3 -B client/quotacheck.py --ssh "$SSH_DEST" --identity "$SSH_KEY_PATH" --install
+label=local.quotacheck
 launchctl print "gui/$(id -u)/$label"
-tail -5 "$HOME/Library/Application Support/QuotaCheck/Live/job.log"
+tail -5 "$HOME/Library/Application Support/QuotaCheck/job.log"
 ```
 
 两次应分别返回 uploaded 和注册成功。等首轮自动任务结束后查看退出码 0 和新的 uploaded 时间。单次与定时模式都不会发送模型消息。可选的 Tailscale 路径和暂停、升级方式见 [README](README.md#mac-通过-tailscale-上报)。

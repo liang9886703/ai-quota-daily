@@ -1,12 +1,13 @@
 """Shared by the private client and server. No collector or macOS dependencies."""
-from datetime import date, datetime, timedelta, timezone
+import re
+from datetime import datetime, timezone
 from ipaddress import IPv4Address, IPv4Network
 
 TAILNET = IPv4Network('100.64.0.0/10')
 PATH = '/v1/quota'
 PORT = 2587
 UPLOAD_SOCKET = '/run/quotacheck/upload.sock'
-IDS = ('codex', 'claude', 'grok', 'antigravity', 'web')
+MAX_ITEMS = 24
 
 
 def tail_ip(value):
@@ -16,19 +17,16 @@ def tail_ip(value):
     return str(address)
 
 
-def valid_grant(grant, collected_at):
-    if not isinstance(grant, dict) or set(grant) != {'remainingCents', 'totalCents', 'received', 'expires'}:
+def valid_costs(costs, collected_at):
+    if not isinstance(costs, dict) or set(costs) != {'asOf', 'month', 'spentUSD', 'budgetUSD'}:
         return False
-    left, total = grant['remainingCents'], grant['totalCents']
-    if not (type(left) is int and type(total) is int and 0 <= left <= total <= 99999999999 and total):
-        return False
-    try:
-        start, end = (date.fromisoformat(grant[k]) for k in ('received', 'expires'))
-        day = datetime.fromtimestamp(collected_at, timezone(timedelta(hours=8))).date()
-        return (start <= day <= end and start.isoformat() == grant['received']
-                and end.isoformat() == grant['expires'])
-    except (TypeError, ValueError, OverflowError, OSError):
-        return False
+    stamp = costs['asOf']
+    return (type(stamp) is int and 0 < stamp <= collected_at
+            and type(costs['budgetUSD']) is int and costs['budgetUSD'] == 100
+            and isinstance(costs['spentUSD'], str)
+            and re.fullmatch(r'-?[0-9]{1,12}(?:\.[0-9]{1,18})?', costs['spentUSD']) is not None
+            and costs['month'] == datetime.fromtimestamp(stamp, timezone.utc).strftime('%Y-%m')
+            == datetime.fromtimestamp(collected_at, timezone.utc).strftime('%Y-%m'))
 
 
 def valid_snapshot(data):
@@ -38,16 +36,21 @@ def valid_snapshot(data):
     def percent(n):
         return n is None or (type(n) in (int, float) and 0 <= n <= 100)
 
-    if (not isinstance(data, dict) or set(data) - {'grant'} != {'collectedAt', 'items'}
+    if (not isinstance(data, dict) or set(data) - {'costs'} != {'collectedAt', 'items'}
             or not timestamp(data['collectedAt']) or not isinstance(data['items'], list)
-            or len(data['items']) != len(IDS)):
+            or len(data['items']) > MAX_ITEMS):
         return False
-    if 'grant' in data and not valid_grant(data['grant'], data['collectedAt']):
+    if 'costs' in data and not valid_costs(data['costs'], data['collectedAt']):
         return False
     seen = set()
     for item in data['items']:
-        if (not isinstance(item, dict) or set(item) != {'id', 'week', 'resetAt', 'fiveHour', 'current'}
-                or item['id'] not in IDS or item['id'] in seen
+        if (not isinstance(item, dict) or set(item) - {'name', 'color'} != {'id', 'week', 'resetAt', 'fiveHour', 'current'}
+                or not isinstance(item['id'], str) or not re.fullmatch('[a-z][a-z0-9_-]{0,31}', item['id'])
+                or item['id'] in seen
+                or ('name' in item and (not isinstance(item['name'], str)
+                    or not re.fullmatch(r'[\w ./+-]{1,24}', item['name'])))
+                or ('color' in item and (not isinstance(item['color'], str)
+                    or not re.fullmatch('#[0-9a-fA-F]{6}', item['color'])))
                 or not all(percent(item[k]) for k in ('week', 'fiveHour', 'current'))
                 or (item['resetAt'] is not None and not timestamp(item['resetAt']))):
             return False

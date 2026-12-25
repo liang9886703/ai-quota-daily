@@ -1,6 +1,6 @@
 # QuotaCheck · AI 订阅额度
 
-一次查看五项订阅额度，按**周额度最早重置的时间**排序。开始一项长任务前，先看哪组额度快要重置，再看它的 5 小时额度是否够用。Mac 读取已有账号的用量信息，查询过程不向模型发送提示词。
+默认查看五项订阅额度，按**周额度最早重置的时间**排序。开始一项长任务前，先看哪组额度快要重置，再看它的 5 小时额度是否够用。Mac 读取已有账号的用量信息，查询过程不向模型发送提示词。
 
 [采集源码](collector/quota.py) · [JSON 入口](collector/quota_snapshot.py) · [HTML 模板](web/quota-widget.html) · [渲染脚本](web/render_quota.py) · [手机端部署](DEPLOY.md) · [Agent 操作指南](SKILL.md)
 
@@ -15,12 +15,12 @@
 
 <img src="docs/images/web-widget.png" width="744" alt="网页上的五个分段圆环，圈内标出距周额度重置的剩余时间">
 
-两种组件使用同一份[虚构数据](examples/snapshot.json)。手机图由 [SwiftUI 视图](ios/Dashboard.swift) 渲染，网页图来自[可直接打开的示例 HTML](examples/quota.html)。
+两种组件使用同一份[虚构数据](examples/snapshot.json)。手机图由 [SwiftUI 视图](ios/Dashboard.swift) 渲染，网页图展示私有组件，示例月消费为虚构金额。[普通网页示例](examples/quota.html)不带费用。
 
 - **外圈**表示本周剩余额度，浅色内圈表示 5 小时剩余。来源未提供 5 小时窗口时只画外圈。
 - **圈内倒计时**显示距周额度重置还有多久，例如 `3d 4h`。名称下方显示重置日期和时刻（北京时间）。不足一小时显示 `<1h`，已过重置时间显示「待刷新」。手机随组件刷新，网页日报按快照采集时间计算。未知时间排在最后。
 - **Gemini Web** 的周剩余为 66%，当前窗口剩余为 82%。两项数值均可在网页上悬停查看。`0%` 表示已用尽，缺失值不按零处理。
-- **底部 API 赠额**单列美元余额、原始赠额、剩余比例和到期日期。无读数时显示「未读取」。
+- **私有 API 月预算**固定为 100 美元。显示本月已消费和预算剩余，超支则显示超预算金额。没有可靠数据时显示「消费暂无」。
 
 ## 选一种用法
 
@@ -56,10 +56,11 @@ codex login
 ```bash
 ./collector/quota.command
 umask 077
+/usr/bin/python3 -B client/quotacheck.py --once
 /usr/bin/python3 -B collector/quota_snapshot.py > snapshot.json
 ```
 
-第一条命令在终端显示各来源的读数，最后一条会重新采集并写出一份[标准 JSON](examples/snapshot.json)。只需要 JSON 时可直接执行最后两行。浏览器登录资料、命令行凭据、真实快照和生成的个人网页均应留在本机。
+第一条命令在终端显示各来源的读数，未安装任务时用 `--once` 采集一次。已安装时改用 `--refresh` 触发同一任务，等采集时间推进后再导出。最后一条只读取已有快照。浏览器登录资料、命令行凭据、真实快照和生成的个人网页均应留在本机。
 
 | 来源 | 读取方式 | 组件显示 | 单项排查 |
 | --- | --- | --- | --- |
@@ -70,17 +71,16 @@ umask 077
 
 终端里 Gemini 网页显示原始已用比例，JSON 同时给出已用和剩余值。遇到 `auth` 重新登录对应来源，`chrome_in_use` 先退出专用 Chrome，`page_incomplete` 检查用量页能否完整加载。
 
-### 可选的 OpenAI API 赠额
+### 可选的 OpenAI API 月消费
 
-采集器在专用 Chrome 的最小化窗口中等待账单页加载，随后读取 [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) 表格的 Balance 列。无需 API key。先在账单概览确认已关联订阅，并确认只有一笔有效赠额。该表没有逐笔标识赠额来源，采集器无法区分唯一一笔赠额是否来自其他活动。多笔有效记录时跳过，不合计充值余额或猜测来源。
+用 [Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) 读取指定组织的费用。每次固定查询区间从 UTC 月初到查询时刻，左闭右开，日桶 `1d`，按 `next_page` 翻页。十进制累加 `amount.value`，保留带符号的调整，忽略 `list_amount`。显示的时间是查询截止时间，官方费用记录可能延迟。
 
-1. 运行 `./collector/quota.command login api`，在新窗口登录并选中关联订阅的组织。确认发放日、余额、到期日后按 ⌘Q 退出专用实例。
-2. 运行 `./collector/quota.command api` 核对读数。首次单独查询成功后，新启动的采集进程会包含该来源。专用资料保存在 `~/Library/Application Support/QuotaCheck/OpenAI`。
-3. 运行 `./collector/quota.command disable api` 可以停止后续采集，保留登录。常驻进程需要重启。
-
-如果日志出现 `verification_pending`，表示账单页仍在等待网站验证。本轮跳过赠额，其他来源照常上报。可用 `./collector/quota.command login api` 打开专用窗口完成验证，退出后重新查询。
-
-启用后，已配置的日报或手机上报也会包含金额和日期。已部署的手机链路请先更新服务端的 `quota_wire.py` 并重启服务，再更新 Mac 采集任务和 iPhone 客户端。旧服务会拒绝带新字段的请求。旧快照仍可正常读取。
+- 每月 1 日北京时间 **08:00** 切换 UTC 月。北京时间 1 日 06:30 的采集仍属上一个 UTC 月，与本地自然月、个人账单日可能不同。100 美元是自定预算。剩余值等于预算减消费，不代表可用资金或平台硬限额。
+- [组织报告权限](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs)需要目标组织的 Admin API key 和 Usage API 读取权限。旧网页登录状态和普通项目密钥都不能启用这个来源。
+- 仅在已有授权的固定任务中执行独立的 [费用读取程序](collector/costs.py)。固定命令使用 `/usr/bin/python3 -IS` 和经审核的脚本绝对路径。只将目标组织的 Admin key 对应的 Secret UUID 映射为 `OPENAI_ADMIN_KEY`。无需 Project key 或组织 ID。分页响应若标明不同组织，整次查询作废。不要向采集主进程、浏览器、SSH 子进程、plist 或仓库传递密钥。
+- 本机适配器调用 `~/.codex/skills/agent-use-secrets/scripts/run.py`，仅传固定任务名。管理员将审核后的脚本装到 `/usr/local/libexec/agent-bws/<任务名>.py`，以独立非管理员用户执行，策略的 `args` 只固定一个字符串，即采集用户的十进制 UID。只允许该用户调用这个固定任务。授权完成后，在采集用户的 `~/Library/Application Support/QuotaCheck/Costs/` 下写入非敏感的 `worker-uid`（执行用户的十进制 UID），最后写入 `task`（已授权任务名），目录 0700，文件 0600。通过临时 Unix 套接字互验用户身份，只回传汇总或固定错误码。未配置时，自动任务只查询四个原有来源。移走任务名文件可停用，常驻进程需要重启。
+- 用 `./collector/quota.command api` 单独验证，不触发上报。仅显示汇总或固定错误码。`costs_unconfigured` 检查任务配置和注入，`costs_wrapper` 检查授权与运行用户，`costs_auth` 检查只读权限，`costs_org` 检查组织匹配，`costs_empty` 表示尚无费用记录。无记录、权限不足、币种异常、缺页或解析失败均显示暂无。只有接口明确返回有效零费用才显示零。
+- 只在私有本机组件和认证手机通道显示金额。通用 HTML 渲染不带费用。不要分享本机完整 JSON、私有 HTML 或设备缓存。升级与回滚见 [部署说明](DEPLOY.md#3-配置受限-ssh-上传)。
 
 ## 生成 HTML
 
@@ -100,7 +100,7 @@ open build/quota.html
 
 ```html
 <iframe title="剩余额度" src="./quota.html?theme=light" sandbox="allow-scripts"
-        style="display:block;width:100%;max-width:720px;height:214px;border:0"></iframe>
+        style="display:block;width:100%;max-width:720px;height:174px;border:0"></iframe>
 ```
 
 ## 部署手机端
@@ -116,7 +116,7 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 | --- | --- | --- |
 | 1. 本地采集 | 按上文登录四个来源 | `snapshot.json` 的 `status` 为 `complete` |
 | 2. [部署服务](DEPLOY.md#2-部署中转服务) | 在 Linux 安装 [Python 服务](server/quota_server.py) 和 [systemd 单元](server/quotacheck.service)，在现有 HTTPS 443 站点引入 [Nginx 配置](server/quotacheck.nginx) | 服务处于 active，存在 `/run/quotacheck/upload.sock` |
-| 3. [配置上报](DEPLOY.md#3-配置受限-ssh-上传) | 给 Mac 配置受限 SSH 公钥，运行 [客户端](client/live_quota.py) 的 `--once`，再执行 `--install` | 日志出现 `uploaded`，下一轮采集时间推进 |
+| 3. [配置上报](DEPLOY.md#3-配置受限-ssh-上传) | 给 Mac 配置受限 SSH 公钥，运行 [客户端](client/quotacheck.py) 的 `--once`，再执行 `--install` | 日志出现 `uploaded`，下一轮采集时间推进 |
 | 4. [核对接口](DEPLOY.md#4-验收只读接口) | 用覆盖公网 IPv4 的可信证书提供 `GET /v1/quota` | 匿名读取 403，公网写入 405，携带只读密钥读取 200 |
 | 5. [安装 App](ios/INSTALL.md) | 打开 [Xcode 工程](ios/QuotaCheck.xcodeproj)，配置 IP、Bundle ID、Team 和共享组。连接手机按 ⌘R，打开 App 输入只读密钥 | 主屏幕添加「订阅额度」中号组件，核对上次更新时间 |
 | 6. [可选自动续签](ios/INSTALL.md#mac-自动续签) | 已配对的 Mac 通过 USB 或局域网执行 [续签脚本](ios/renew_ios.py) | 核对两份描述文件有效期和设备构建号 |
@@ -132,11 +132,11 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 
 ## 通用 JSON 组件
 
-[完整快照](collector/quota_snapshot.py) 与[手机接口](server/quota_wire.py)面向不同用途。网页读取完整快照，手机只接收精简后的五项数值、时间及可选的 API 赠额。
+[完整快照](collector/quota_snapshot.py) 与[手机接口](server/quota_wire.py)面向不同用途。网页读取完整快照，手机只接收各订阅的名称、颜色、数值、时间及可选的 API 月消费。
 
 - **完整快照**使用 UTF-8，`schema_version=2`。`date`、`collected_at` 按北京时间记录。`status` 为 `complete`、`partial` 或 `unavailable`。至少一个来源成功时命令返回 0，全部失败时仍输出 JSON 并返回 1。
-- **各来源**在 `results` 下，键为 `codex`、`antigravity`、`grok`、`gemini_web`。启用 API 赠额后另有 `openai_api`，其 `windows[0].grant` 与手机接口同形。核对各自的 `status`、`stale` 和 `collected_at`。`windows[]` 包含 `label`、`remaining_percent`、`used_percent` 和带时区的 `reset_at`。未知重置时间为 `null`。
-- **Python 调用**将 `collector/` 加入模块路径，调用 `quota_snapshot.collect()` 和 `quota_snapshot.encode(report)`。局部重查可传 `providers`、`report` 和 `fallback`。并发任务共用 `quota_snapshot.STATE / 'run.lock'` 排他锁。网络、TLS、超时或网页不完整时，单次采集等待 3 秒后重试一次。
+- **各来源**在 `results` 下，键为 `codex`、`antigravity`、`grok`、`gemini_web`。私有采集启用月消费后另有 `openai_api`，其 `windows[0].costs` 与手机接口同形。核对各自的 `status`、`stale` 和 `collected_at`。`windows[]` 包含 `label`、`remaining_percent`、`used_percent` 和带时区的 `reset_at`。未知重置时间为 `null`。
+- **Python 调用**将 `collector/` 加入模块路径，调用 `quota_snapshot.collect()` 和 `quota_snapshot.encode(report)`。局部重查可传 `providers`、`report` 和 `fallback`。定时和手动刷新统一经 launchd 调度，只有该任务写入最新快照。网络、TLS、超时或网页不完整时，单次采集等待 3 秒后重试一次。
 
 ### 接口
 
@@ -144,33 +144,39 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 
 `collectedAt` 和 `resetAt` 使用 Unix 秒。`items` 含 `codex`、`claude`、`grok`、`antigravity` 和 `web`。每项只传 `id`、周剩余 `week`、周重置时间 `resetAt`、5 小时剩余 `fiveHour` 和网页当前剩余 `current`。百分比范围为 0–100，未知值为 `null`。
 
-可选的顶层 `grant` 只含 `remainingCents`、`totalCents`（整数美分）和 `received`、`expires`（YYYY-MM-DD）。缺失、采集失败或历史读数不作为当前余额上报。
+可选的顶层 `costs` 只含 `month`（UTC 年月）、`asOf`（查询截止 Unix 秒）、`spentUSD`（十进制字符串）和 `budgetUSD`（100）。缺失、失败或跨月时不沿用历史消费。
 
 ### Mac 通过 Tailscale 上报
 
 可选用 Tailscale 替换 SSH 上报。保留 `--read-key-file`，将 systemd 的 `--ssh-upload` 换成 `--bind <服务端 Tailscale IPv4> --mac <Mac Tailscale IPv4> --port 2587`，重载 systemd 并重启服务。只允许指定 Mac 直连私网 2587。后端 2588 继续监听回环地址。
 
 ```bash
-python3 -B client/live_quota.py --server "$SERVER_TAILSCALE_IP" --port 2587 --once
+python3 -B client/quotacheck.py --server "$SERVER_TAILSCALE_IP" --port 2587 --once
 ```
 
 ### 实时任务维护
 
-SSH 和 Tailscale 均支持 `--once` 单次运行，省略时在前台每 300 秒采集。退出码 0 表示上传成功，1 表示失败，2 表示锁忙跳过。失败不排队。将 `--once` 换成 `--install` 可注册当前用户的 LaunchAgent，登录时立即执行，此后每 300 秒运行。升级或切换传输方式时重新执行 `--install`，可用 `--bin-dir` 指定已有的 agy 和 Grok 工具目录。
+[唯一入口](client/quotacheck.py) 默认运行一次。用 `--install` 注册登录即运行、随后每 300 秒启动的单个 LaunchAgent。需要网页时加 `--local-widget`，需要上报时加 SSH 或 Tailscale 参数。已安装时用 `--refresh` 触发原任务，避免并行写入。退出码 0 表示命令执行成功，各来源状态以快照为准。每轮原子替换 `~/Library/Application Support/QuotaCheck/latest.json`，权限 0600。此文件可能包含费用，仅供本地使用。
 
-在安装命令中加上 `--local-widget`，每轮会用同一份读数更新 `~/Library/Application Support/QuotaCheck/Live/QuotaCheck.html`，无需重复查询。网页包含个人额度信息，仅供本机查看。打开后刷新页面即可查看最新一轮结果。重新安装时保留该参数。
+### 增减订阅
 
-升级时会沿用同一运行目录的已有任务名。旧安装先用 `launchctl list | grep -F .quotacheck-live` 查看实际名称，替换下方的 `label`。
+在 [providers.json](providers.json) 选择插件，重新安装后生效。每个键对应 `collector/providers/quotacheck_<键>.py`。插件按 [接口](collector/quotacheck_interface.py) 导出 `PROVIDER`，声明采集函数、数据类型和订阅列表。用 `quota_common.window` 生成百分比窗口，标准类型为 `weekly`、`5h`、`current`。一次查询返回多组时用 `Subscription.group` 匹配标签前缀，参考 [Antigravity](collector/providers/quotacheck_antigravity.py)。名称和颜色只使用静态元数据。私有费用插件还需要固定任务授权。
+
+中转支持最多 24 个唯一订阅 ID。中号组件超过五项时展示最早重置的四项和其余数量，App 横向浏览全部。升级先更新中转和手机，再更新采集端。旧版中转会拒收带名称和颜色的新格式。
+
+在安装命令中加上 `--local-widget`，每轮会用同一份读数更新 `~/Library/Application Support/QuotaCheck/QuotaCheck.html`，无需重复查询。网页包含个人额度信息，仅供本机查看。打开后刷新页面即可查看最新一轮结果。重新安装时保留该参数。
+
+现有日报用户请使用原私有集成的升级入口，保留投递配置。独立安装只迁移指向旧运行路径的上报任务。
 
 ```bash
-label=local.quotacheck-live
+label=local.quotacheck
 service="gui/$(id -u)/$label"
-base="$HOME/Library/Application Support/QuotaCheck/Live"
+base="$HOME/Library/Application Support/QuotaCheck"
 launchctl print "$service"
 tail -n 5 "$base/job.log" "$base/job-error.log"
 ```
 
-`Live/runtime` 是运行副本。`launchctl bootout "$service"` 可停止本次登录会话的任务。若以后也要停用，再移走 `~/Library/LaunchAgents/$label.plist`。旧版从 `scripts/bin` 安装的用户可以把已验证的两项工具迁到 `collector/bin`。原有运行副本无需移动。
+`runtime` 是运行副本。`launchctl bootout "$service"` 可停止本次登录会话的任务。若以后也要停用，再移走 `~/Library/LaunchAgents/$label.plist`。旧版从 `scripts/bin` 安装的用户可以把已验证的两项工具迁到 `collector/bin`。原有运行副本无需移动。
 
 ## 离线测试
 

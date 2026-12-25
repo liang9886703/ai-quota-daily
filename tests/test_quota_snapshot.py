@@ -7,8 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-import quota_snapshot as snapshot
+import quotacheck_engine as snapshot
 import quota
+from providers import quotacheck_codex as codex, quotacheck_gemini_web as gemini
 
 
 class CodexCheck(unittest.TestCase):
@@ -45,10 +46,10 @@ assert json.loads(input()) == {'method': 'account/rateLimits/read', 'id': 2}
     def test_week_only_and_missing_limits(self):
         self.cli.touch(mode=0o700)
         week = {'secondary': {'windowDurationMins': 10080, 'usedPercent': 100}}
-        with patch.object(quota, 'read_codex_limits', return_value={'rateLimits': week}):
+        with patch.object(codex, 'read_codex_limits', return_value={'rateLimits': week}):
             self.assertEqual(quota.query('codex')[0]['remaining_percent'], 0)
         for limits in ({}, dict(week, limitId='other'), {'primary': {'usedPercent': 101}}):
-            with patch.object(quota, 'read_codex_limits', return_value={'rateLimits': limits}):
+            with patch.object(codex, 'read_codex_limits', return_value={'rateLimits': limits}):
                 with self.assertRaisesRegex(quota.QueryError, '^parse_error$'):
                     quota.query('codex')
 
@@ -62,7 +63,7 @@ assert json.loads(input()) == {'method': 'account/rateLimits/read', 'id': 2}
     def test_timeout(self):
         self.server('time.sleep(5)')
         with self.assertRaisesRegex(quota.QueryError, '^timeout$'):
-            quota.read_codex_limits(self.cli, timeout=0.2)
+            codex.read_codex_limits(self.cli, timeout=0.2)
 
     def test_previous_source_preserved_until_success(self):
         previous = {'source': 'legacy', 'windows': [quota.window('每周', 30, 'remaining')]}
@@ -76,15 +77,15 @@ assert json.loads(input()) == {'method': 'account/rateLimits/read', 'id': 2}
 class SourceTests(unittest.TestCase):
     def test_unrendered_page(self):
         with self.assertRaisesRegex(quota.QueryError, 'page_incomplete'):
-            quota.parse_gemini(['用量', '当前用量', '订阅优惠 50%'])
+            gemini.parse_gemini(['用量', '当前用量', '订阅优惠 50%'])
         with self.assertRaisesRegex(quota.QueryError, 'auth'):
-            quota.parse_gemini(['登录'])
+            gemini.parse_gemini(['登录'])
 
     def test_error_codes_and_window_formats(self):
         self.assertEqual(quota.classify('Post: EOF'), 'network')
         self.assertEqual(quota.classify('TLS handshake failed -1200'), 'tls')
         self.assertEqual(quota.classify('not signed in'), 'auth')
-        rows = quota.parse_gemini(['当前用量', '已使用 0%', '重置时间：8:09',
+        rows = gemini.parse_gemini(['当前用量', '已使用 0%', '重置时间：8:09',
                                     '每周限额', '重置时间：12月20日13:09', '已使用 3%'])
         self.assertEqual([row['remaining_percent'] for row in rows], [100, 97])
         self.assertIsNone(rows[0]['reset_at'])

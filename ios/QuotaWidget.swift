@@ -20,8 +20,15 @@ struct Provider: TimelineProvider {
             let reading = await QuotaAPI.query()
             let now = Date()
             // Update countdowns locally between network queries.
-            let entries = stride(from: 0.0, to: reading.nextQueryDelay, by: 300.0).map {
+            var entries = stride(from: 0.0, to: reading.nextQueryDelay, by: 300.0).map {
                 Entry(date: now.addingTimeInterval($0), reading: reading)
+            }
+            // Hide an old month's spend locally even if the next fetch is delayed.
+            if let end = APICosts.utc.dateInterval(of: .month, for: now)?.end,
+               end <= now.addingTimeInterval(reading.nextQueryDelay),
+               !entries.contains(where: { $0.date == end }) {
+                entries.append(Entry(date: end, reading: reading))
+                entries.sort { $0.date < $1.date }
             }
             completion(Timeline(entries: entries,
                                 policy: .after(now.addingTimeInterval(reading.nextQueryDelay))))

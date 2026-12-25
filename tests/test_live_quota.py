@@ -1,4 +1,3 @@
-import fcntl
 import json
 import plistlib
 import socket
@@ -10,7 +9,7 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from unittest.mock import patch
 
-import live_quota as live
+import quotacheck as live
 from quota import window
 from quota_server import LocalWriter, Relay
 from quota_wire import PATH, tail_ip, valid_snapshot
@@ -44,32 +43,19 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(ag['week'], 44)
         self.assertEqual((web['week'], web['current'], web['fiveHour']), (96, 93, None))
 
-    def test_shared_lock_and_no_archive(self):
+    def test_single_batch(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(live.quota_snapshot, 'query', return_value=[]) as check:
             state = Path(folder)
-            with (state / 'run.lock').open('a') as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                self.assertIsNone(live.collect(state))
-                check.assert_not_called()
             self.assertTrue(valid_snapshot(live.collect(state)))
             self.assertEqual(check.call_count, len(live.quota.SOURCES))
-            self.assertEqual(list(state.iterdir()), [state / 'run.lock'])
+            self.assertEqual(list(state.iterdir()), [state / 'latest.json'])
+            self.assertEqual((state / 'latest.json').stat().st_mode & 0o777, 0o600)
 
-    def test_poll_interval(self):
-        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--server', '100.64.0.1']), \
-                patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()), \
-                patch.object(live, 'publish', side_effect=OSError), \
-                patch.object(live.time, 'monotonic', side_effect=[0, 19]), \
-                patch.object(live.time, 'sleep', side_effect=KeyboardInterrupt) as sleep:
-            with self.assertRaises(KeyboardInterrupt):
-                live.main()
-            sleep.assert_called_once_with(281)
-
-    @patch('live_quota.subprocess.run')
+    @patch('quotacheck.subprocess.run')
     def test_ssh_upload(self, run):
         run.return_value.stdout = b'204'
-        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--identity', '/tmp/test key', '--once']), \
-                patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()):
+        with patch('quotacheck.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--identity', '/tmp/test key', '--once']), \
+                tempfile.TemporaryDirectory() as folder, patch.object(live, 'STATE', Path(folder)), patch.object(live, 'collect', return_value=example()):
             self.assertEqual(live.main(), 0)
         args = run.call_args.args[0]
         self.assertIn('-oStrictHostKeyChecking=yes', args)
@@ -84,30 +70,20 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
 
     def test_ssh_timeout(self):
-        with patch('live_quota.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--once']), \
-                patch.object(live, 'STATE'), patch.object(live, 'collect', return_value=example()), \
+        with patch('quotacheck.os.access', return_value=True), patch('sys.argv', ['live', '--ssh', 'quota-host', '--once']), \
+                tempfile.TemporaryDirectory() as folder, patch.object(live, 'STATE', Path(folder)), patch.object(live, 'collect', return_value=example()), \
                 patch.object(live, 'publish_ssh', side_effect=subprocess.TimeoutExpired('ssh', 25)):
             self.assertEqual(live.main(), 1)
 
     def test_reuse_only_the_matching_installed_agent(self):
         with tempfile.TemporaryDirectory() as tmp:
             agents = Path(tmp)
-            runtime = agents / 'runtime'
-            def add(label, path):
-                job = dict(Label=label, ProgramArguments=['python3', '-B', str(path / 'live_quota.py')])
+            for name in ('Live', 'Daily', 'Other'):
+                label = 'local.quotacheck-' + name.lower()
+                job = dict(Label=label, ProgramArguments=['python3', '-B',
+                           str(agents / name / 'runtime' / (name.lower() + '_quota.py'))])
                 (agents / (label + '.plist')).write_bytes(plistlib.dumps(job))
-
-            add('other.quotacheck-live', agents / 'other')
-            self.assertEqual(live.live_label(agents, runtime), 'local.quotacheck-live')
-            add('local.quotacheck-live', agents / 'other')
-            with self.assertRaises(SystemExit):
-                live.live_label(agents, runtime)
-            (agents / 'local.quotacheck-live.plist').unlink()
-            add('legacy.quotacheck-live', runtime)
-            self.assertEqual(live.live_label(agents, runtime), 'legacy.quotacheck-live')
-            add('local.quotacheck-live', runtime)
-            with self.assertRaises(SystemExit):
-                live.live_label(agents, runtime)
+            self.assertEqual(len(live.installed_jobs(agents, agents)), 2)
 
     def test_standalone_install(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(live.subprocess, 'run') as run, \
@@ -121,7 +97,7 @@ class LiveTests(unittest.TestCase):
                 (live.quota.BIN / name).touch(mode=0o700)
             self.assertEqual(live.main(), 0)
             agents = Path(temp) / 'Library/LaunchAgents'
-            job = plistlib.loads((agents / 'local.quotacheck-live.plist').read_bytes())
+            job = plistlib.loads((agents / 'local.quotacheck.plist').read_bytes())
             self.assertEqual(len(list(agents.iterdir())), 1)
             self.assertEqual(job['EnvironmentVariables']['QUOTACHECK_CODEX_CLI'], '/test/codex')
             self.assertEqual(job['StartInterval'], 300)
@@ -130,7 +106,7 @@ class LiveTests(unittest.TestCase):
             path = Path(job['ProgramArguments'][2])
             self.assertTrue(path.is_file())
             for name in ('quota_snapshot.py', 'quota.py', 'quota.command', 'quota_wire.py',
-                         'grants.py', 'billing_page.py', 'render_quota.py', 'quota-widget.html'):
+                         'costs.py', 'render_quota.py', 'quota-widget.html'):
                 self.assertTrue(path.with_name(name).is_file(), name)
             self.assertEqual(path.with_name('quota_wire.py').read_bytes(),
                              (live.SERVER / 'quota_wire.py').read_bytes())
@@ -172,6 +148,19 @@ class RelayTests(unittest.TestCase):
             return response.status, response.read()
         finally:
             c.close()
+
+    def test_month_rollover_drops_only_costs(self):
+        self.start()
+        data = example()
+        data.update(collectedAt=1775001610, costs=dict(month='2026-04', asOf=1775001605,
+                                                      spentUSD='103.45', budgetUSD=100))
+        live.publish(*self.server.server_address, data)
+        with patch('quota_server.time.time', return_value=1775001640):
+            self.assertEqual(json.loads(self.request()[1]), data)
+        with patch('quota_server.time.time', return_value=1775001600 + 30*86400):
+            result = json.loads(self.request()[1])
+            self.assertNotIn('costs', result)
+            self.assertEqual(result['items'], data['items'])
 
     def test_upload_and_restart(self):
         self.start()

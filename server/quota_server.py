@@ -3,13 +3,14 @@ import argparse
 import hmac
 import json
 import re
+import time
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from selectors import DefaultSelector, EVENT_READ
 from socketserver import UnixStreamServer
 
-from quota_wire import PATH, PORT, UPLOAD_SOCKET, tail_ip, valid_snapshot
+from quota_wire import PATH, PORT, UPLOAD_SOCKET, tail_ip, valid_costs, valid_snapshot
 
 
 class Relay(HTTPServer):
@@ -66,7 +67,12 @@ class Handler(BaseHTTPRequestHandler):
             auth = self.headers.get('Authorization', '').encode('latin-1')
             if not hmac.compare_digest(auth, b'Bearer ' + self.server.key):
                 return self.reply(403)
-        self.reply(200, self.server.state['snapshot'])
+        raw = self.server.state['snapshot']
+        data = json.loads(raw)
+        if 'costs' in data and not valid_costs(data['costs'], int(time.time())):
+            del data['costs']
+            raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
+        self.reply(200, raw)
 
     def do_PUT(self):
         if self.path != PATH:
@@ -83,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400)
         except (ValueError, RecursionError):
             return self.reply(400)
-        self.server.state['snapshot'] = json.dumps(data, separators=(',', ':')).encode()
+        self.server.state['snapshot'] = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
         self.reply(204)
 
 

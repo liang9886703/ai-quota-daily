@@ -123,33 +123,6 @@
       "attempts": 1,
       "error_code": null,
       "stale": false
-    },
-    "openai_api": {
-      "source": "openai_credit_grants",
-      "status": "ok",
-      "percent_kind": "remaining",
-      "windows": [
-        {
-          "label": "API 赠额",
-          "percent": 65,
-          "remaining_percent": 65,
-          "used_percent": 35,
-          "reset_at": null,
-          "resets_at_text": null,
-          "grant": {
-            "remainingCents": 3250,
-            "totalCents": 5000,
-            "received": "2026-04-01",
-            "expires": "2026-05-01"
-          }
-        }
-      ],
-      "collected_at": "2026-04-09T09:15:00+08:00",
-      "collection": "manual",
-      "last_attempt_at": "2026-04-09T09:15:00+08:00",
-      "attempts": 1,
-      "error_code": null,
-      "stale": false
     }
   },
   "schema_version": 2,

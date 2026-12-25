@@ -1,0 +1,3 @@
+{
+  "providers": ["codex", "antigravity", "grok", "gemini_web", "openai_api"]
+}

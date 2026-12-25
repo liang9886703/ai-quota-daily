@@ -10,7 +10,10 @@ private struct Dial: View {
         case "claude": return Color(red: 0.83, green: 0.42, blue: 0.25)
         case "grok": return .primary
         case "antigravity": return .teal
-        default: return .blue
+        default:
+            guard let hex = item.color, let rgb = Int(hex.dropFirst(), radix: 16) else { return .blue }
+            return Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+                         blue: Double(rgb & 255) / 255)
         }
     }
 
@@ -31,7 +34,7 @@ private struct Dial: View {
                     .stroke(AngularGradient(colors: palette, center: .center),
                             style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                if let hours = item.fiveHour {
+                if let hours = item.fiveHour ?? item.current {
                     Circle().inset(by: 5).trim(from: 0, to: CGFloat(hours / 100))
                         .stroke(ink.opacity(0.46), lineWidth: 2.5)
                         .rotationEffect(.degrees(-90))
@@ -58,30 +61,18 @@ private struct Dial: View {
     }
 }
 
-private struct GrantRow: View {
-    let grant: APIGrant?
-    @Environment(\.colorScheme) private var scheme
+private struct BudgetRow: View {
+    let costs: APICosts?
 
     var body: some View {
-        let accent = scheme == .dark ? Color(red: 0.31, green: 0.84, blue: 0.71)
-                                    : Color(red: 0.05, green: 0.58, blue: 0.49)
-        HStack(spacing: 7) {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .font(.system(size: 9)).foregroundStyle(accent.opacity(0.78))
-                Text("API 赠额")
-            }
-            Text(grant.map { $0.left + " / " + $0.total } ?? "未读取")
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.secondary.opacity(0.17))
-                    Capsule().fill(accent.opacity(0.68)).frame(width: geo.size.width * CGFloat(grant?.fraction ?? 0))
-                }
-            }
-            .frame(minWidth: 16, maxWidth: .infinity, minHeight: 2.5, maxHeight: 2.5)
-            Text(grant?.expiry ?? "—")
+        HStack(spacing: 4) {
+            Text("API · UTC 月").foregroundStyle(.secondary)
+            Text(costs.map { "已消费 " + $0.spent + " / 月预算 $100" } ?? "消费暂无 / 月预算 $100")
+            Spacer(minLength: 1)
+            Text(costs?.difference ?? "—")
+                .foregroundStyle(costs?.over == true ? Color.orange : Color.secondary)
         }
-        .font(.system(size: 9.5)).foregroundStyle(.secondary).monospacedDigit().frame(height: 16)
+        .font(.system(size: 10)).monospacedDigit().minimumScaleFactor(0.7).frame(height: 16)
         .accessibilityElement(children: .combine)
     }
 }
@@ -90,6 +81,8 @@ struct Dashboard: View {
     let reading: Reading
     let date: Date
 
+    var compact = true
+
     var body: some View {
         VStack(spacing: 5) {
             HStack(spacing: 5) {
@@ -97,15 +90,29 @@ struct Dashboard: View {
                 Spacer(minLength: 2)
                 Text(reading.status).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
             }
-            if reading.snapshot.items.isEmpty {
+            if reading.snapshot.items.isEmpty && reading.snapshot.costs == nil {
                 Text(reading.error == nil ? "等待第一份额度快照" : "请检查网络和读取权限")
                     .font(.caption).foregroundStyle(.secondary).frame(maxHeight: .infinity)
             } else {
-                HStack(spacing: 4) {
-                    ForEach(reading.snapshot.ordered) { Dial(item: $0, date: date) }
+                let items = reading.snapshot.ordered
+                if compact && items.count > 5 {
+                    HStack(spacing: 4) {
+                        ForEach(items.prefix(4)) { Dial(item: $0, date: date) }
+                        Text("+\(items.count - 4)").font(.caption).frame(maxWidth: .infinity)
+                    }
+                } else if items.count > 5 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(items) { Dial(item: $0, date: date).frame(width: 64) }
+                        }
+                    }
+                } else {
+                    HStack(spacing: 4) {
+                        ForEach(items) { Dial(item: $0, date: date) }
+                    }
                 }
                 Divider()
-                GrantRow(grant: reading.snapshot.grant)
+                BudgetRow(costs: reading.error == nil ? reading.snapshot.costs?.current(at: date) : nil)
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)

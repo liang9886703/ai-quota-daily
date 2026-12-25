@@ -24,7 +24,7 @@ h1:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sta
 .period i{width:10px;height:10px;border-radius:50%;background:#4978de}
 .period span+span i{background:#b9d6ff}
 :root[data-theme="light"] .period span+span i{background:#99bcf8}
-#items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:123px;padding:0 9px 6px}
+#items{overflow:auto;grid-auto-rows:117px;display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));height:123px;padding:0 9px 6px}
 .meter{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-width:0;border-radius:13px}
 .meter+.meter:before{content:"";position:absolute;left:0;top:15px;bottom:11px;width:1px;background:var(--stroke)}
 .ring{position:relative;width:76px;height:76px;display:grid;place-items:center;flex:none}
@@ -39,7 +39,7 @@ h1:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--sta
 header{height:42px;gap:8px;padding:4px 10px 0 14px}
 h1{font-size:13px;gap:7px}
 .period{gap:9px}.period em{display:none}.period{font-size:11px}.period i{width:8px;height:8px}
-#items{grid-template-columns:1fr;padding:1px 12px 7px;height:130px;grid-auto-rows:1fr}
+#items{grid-template-columns:1fr;padding:1px 12px 7px;height:130px;grid-auto-rows:minmax(24px,1fr)}
 .meter{display:grid;grid-template-columns: minmax(102px,1.2fr) minmax(44px,1.6fr) 78px 44px;gap:7px;text-align:left;align-content:center;border-radius:6px;padding:0 2px}
 .meter+.meter:before{display:none}
 .ring svg{width:21px;height:21px;top:50%;left:0;margin-top:-10.5px}
@@ -66,38 +66,48 @@ em{font-style:normal}
 @container(max-width:580px){
   .missing .countdown{font-size:10px}
 }
-.grant{height:40px;margin:3px 18px 0;display:flex;align-items:center;gap:10px;border-top:1px solid var(--stroke);color:var(--less);white-space:nowrap;font-size:11px;--accent:#50d5b4}
-:root[data-theme="light"] .grant{--accent:#0d947e}
-.grant b{display:flex;align-items:center;gap:4px;font-weight:400}
-.grant svg{width:13px;height:13px;color:var(--accent);opacity:.78}
-.grant i{flex:1;min-width:12px;height:3px;border-radius:4px;background:var(--track);overflow:hidden}
-.grant i span{display:block;background:var(--accent);opacity:.68;height:100%;border-radius:inherit}
+.budget{height:40px;margin:3px 18px 0;display:flex;align-items:center;gap:10px;border-top:1px solid var(--stroke);color:var(--less);white-space:nowrap;font-size:11px;--accent:#50d5b4}
+:root[data-theme="light"] .budget{--accent:#0d947e}
+.budget b{display:flex;align-items:center;gap:4px;font-weight:400}
+.budget svg{width:13px;height:13px;color:var(--accent);opacity:.78}
+.budget i{flex:1;min-width:12px;height:3px;border-radius:4px;background:var(--track);overflow:hidden}
+.budget i span{display:block;background:var(--accent);opacity:.68;height:100%;border-radius:inherit}
 @container(max-width:430px){
-  .grant{height:36px;margin:2px 12px 0;gap:7px;font-size:10px}
-  .grant svg{width:12px;height:12px}.grant i{height:2.5px}
+  .budget{height:36px;margin:2px 12px 0;gap:7px;font-size:10px}
+  .budget svg{width:12px;height:12px}.budget i{height:2.5px}
 }
 @container(max-width:315px){
-  .grant{margin-inline:9px;gap:5px;font-size:9.5px}
+  .budget{margin-inline:9px;gap:5px;font-size:9.5px}
+}
+.widget.no-budget{height:174px}
+.no-budget .budget{display:none}
+:root .widget .budget.over{--accent:#d9663c}
+.budget.over #difference{color:var(--accent)}
+@container(max-width:480px){
+ .budget{display:grid;grid-template-columns:auto 1fr auto;gap:1px 8px;align-content:center}
+ .budget b{grid-row:1 / 3}
+ .budget #amount{grid-column:2 / 4}
+ .budget #difference{font-size:10px}
 }
 </style>
 </head>
 <body>
-<div class="widget" role="button" tabindex="0" aria-label="重播额度圆环动画" aria-describedby="items grant">
+<div class="widget" role="button" tabindex="0" aria-label="重播额度圆环动画" aria-describedby="items budget">
 <header>
 <h1>剩余额度</h1>
 <div class="period"><span><i></i><em>外圈</em>每周</span><span><i></i><em>内圈</em>5h</span></div>
 </header>
 <div id="items"></div>
-<div id="grant" class="grant">
-  <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 3l-4 18"/></svg>API 赠额</b>
-  <span id="amount">未读取</span>
-  <i aria-hidden="true"><span id="balance" style="width:0"></span></i>
-  <span id="expiry">—</span>
+<div id="budget" class="budget">
+  <b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 3l-4 18"/></svg>API · UTC 月</b>
+  <span id="amount">消费暂无 / 月预算 $100</span>
+  <i aria-hidden="true"><span id="progress" style="width:0"></span></i>
+  <span id="difference">—</span>
 </div>
 </div>
 <script>
 (()=>{
-const snapshot={"date":"2026-04-09","started":"2026-04-09T09:15:00+08:00","cards":[{"id":"codex","name":"Codex","provider":"官方 CLI","week":{"left":72.0,"reset":"04/09 13:00"},"short":{"left":38.0,"reset":"04/09 10:30"},"time":"04/09 09:15:00","countdown":"3h"},{"id":"claude","name":"Claude/GPT","provider":"Antigravity","week":{"left":26.0,"reset":"04/10 08:30"},"short":{"left":83.0,"reset":"04/09 12:00"},"time":"04/09 09:15:00","countdown":"23h"},{"id":"grok","name":"Grok","provider":"Premium","week":{"left":54.5,"reset":"04/11 21:00"},"short":null,"time":"04/09 09:15:00","countdown":"2d 11h"},{"id":"gemini","name":"Gemini","provider":"Antigravity","week":{"left":91.0,"reset":"04/13 06:00"},"short":{"left":62.0,"reset":"04/09 11:30"},"time":"04/09 09:15:00","countdown":"3d 20h"},{"id":"web","name":"Gemini Web","provider":"网页版","week":{"left":66.0,"reset":"04/14 10:00"},"short":{"left":82.0,"reset":"04/09 13:15"},"time":"04/09 09:15:00","countdown":"5d","current":true}],"grant":{"remainingCents":3250,"totalCents":5000,"received":"2026-04-01","expires":"2026-05-01"}};
+const snapshot={"date":"2026-04-09","started":"2026-04-09T09:15:00+08:00","cards":[{"id":"codex","name":"Codex","provider":"官方 CLI","week":{"left":72.0,"reset":"04/09 13:00"},"short":{"left":38.0,"reset":"04/09 10:30"},"time":"04/09 09:15:00","countdown":"3h"},{"id":"claude","name":"Claude/GPT","provider":"Antigravity","week":{"left":26.0,"reset":"04/10 08:30"},"short":{"left":83.0,"reset":"04/09 12:00"},"time":"04/09 09:15:00","countdown":"23h"},{"id":"grok","name":"Grok","provider":"Premium","week":{"left":54.5,"reset":"04/11 21:00"},"short":null,"time":"04/09 09:15:00","countdown":"2d 11h"},{"id":"gemini","name":"Gemini","provider":"Antigravity","week":{"left":91.0,"reset":"04/13 06:00"},"short":{"left":62.0,"reset":"04/09 11:30"},"time":"04/09 09:15:00","countdown":"3d 20h"},{"id":"web","name":"Gemini Web","provider":"网页版","week":{"left":66.0,"reset":"04/14 10:00"},"short":{"left":82.0,"reset":"04/09 13:15"},"time":"04/09 09:15:00","countdown":"5d","current":true}]};
 const $=id=>document.getElementById(id);
 const root=document.documentElement;
 if(window.self===window.top)root.classList.add('demo');
@@ -124,7 +134,7 @@ function gradient(id,colors,web){
  return '<linearGradient id="'+id+'" x1="'+(web?'15%':'50%')+'" y1="0%" x2="'+(web?'85%':'50%')+'" y2="100%">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>';
 }
 function icon(id){
- return '<svg viewBox="0 0 24 24" aria-hidden="true"><defs>'+gradient('m'+id,palettes[id],id==='web')+'</defs><g fill="url(#m'+id+')">'+(marks[id]||marks.ag)+'</g></svg>';
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><defs>'+gradient('m'+id,palettes[id],id==='web')+'</defs><g fill="url(#m'+id+')">'+(Object.hasOwn(marks,id)?marks[id]:marks.ag)+'</g></svg>';
 }
 function ring(r,five){
  const id=r.id,colors=palettes[id];
@@ -142,24 +152,32 @@ function describe(label,reading){
  if(!reading)return label+'未提供';
  return label+'剩余 '+reading.left+'% · '+(reading.reset?reading.reset+' 重置':'未提供重置时间');
 }
-function paintGrant(){
- const g=snapshot.grant;
- if(!g){
-   $('amount').textContent=snapshot.grantStatus||'未读取';
+function paintBudget(){
+ if(!('budget' in snapshot)){
+   box.classList.add('no-budget');
    return;
  }
- const usd=cents=>'$'+(cents/100).toFixed(cents%100?2:0);
- $('amount').textContent=usd(g.remainingCents)+' / '+usd(g.totalCents);
- $('balance').style.width=(100*g.remainingCents/g.totalCents)+'%';
- $('expiry').textContent=g.expires.slice(5).replace('-','/')+' 到期';
- $('grant').title='OpenAI API · '+g.received+' 到账 · 已用 '+usd(g.totalCents-g.remainingCents)+' · '+g.expires+' 到期';
+ const b=snapshot.budget;
+ const active=b && b.month===new Date().toISOString().slice(0,7);
+ $('budget').classList.toggle('over',Boolean(active && b.over));
+ $('amount').textContent=active?'已消费 '+b.spent+' / 月预算 $100':'消费暂无 / 月预算 $100';
+ $('progress').style.width=(active?b.percent:0)+'%';
+ $('difference').textContent=active?(b.over?'超预算 ':'预算剩余 ')+b.difference:'—';
+ $('budget').title=active?'OpenAI API · UTC 自然月 · 已消费 $'+b.exact+' · 查询截至 '+
+   new Date(b.asOf*1000).toISOString().slice(0,16).replace('T',' ')+' UTC':'OpenAI API · UTC 自然月 · 暂无数据';
 }
 function paint(){
- paintGrant();
+ paintBudget();
+ if(snapshot.budget){
+   setInterval(paintBudget,30000);
+   document.addEventListener('visibilitychange',paintBudget);
+ }
+ $('items').style.setProperty('--columns',Math.max(1,Math.min(5,snapshot.cards.length)));
  snapshot.cards.forEach(r=>{
+   if(!Object.hasOwn(palettes,r.id)) palettes[r.id]=[r.color,r.color];
    const el=document.createElement('div');
    $('items').append(el);
-   const five=r.current?null:r.short;
+   const five=r.short;
    const kind=r.current?'当前':'5h';
    const details=r.status||[describe('每周',r.week),r.short&&describe(kind,r.short)].filter(Boolean).join('；');
    const title=r.name+'（'+r.provider+'）'+details+(r.time?' · '+r.time+' 采集（北京时间）':'');

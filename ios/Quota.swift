@@ -7,6 +7,8 @@ struct QuotaItem: Codable, Identifiable {
     let resetAt: TimeInterval?
     let fiveHour: Double?
     let current: Double?
+    var name: String? = nil
+    var color: String? = nil
 
     func countdown(at date: Date) -> String {
         guard let resetAt else { return "—" }
@@ -20,43 +22,68 @@ struct QuotaItem: Codable, Identifiable {
     }
 
     var title: String {
+        if let name { return name }
         switch id {
         case "codex": return "Codex"
         case "claude": return "Claude/GPT"
         case "grok": return "Grok"
         case "antigravity": return "Antigravity"
-        default: return "Gemini Web"
+        case "web": return "Gemini Web"
+        default: return id
         }
     }
 }
 
-struct APIGrant: Codable {
-    let remainingCents: Int
-    let totalCents: Int
-    let received: String
-    let expires: String
+struct APICosts: Codable {
+    let month: String
+    let asOf: TimeInterval
+    let spentUSD: String
+    let budgetUSD: Int
 
-    var fraction: Double {
-        guard totalCents > 0 else { return 0 }
-        return min(1, max(0, Double(remainingCents) / Double(totalCents)))
+    static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
     }
 
-    private func usd(_ cents: Int) -> String {
-        cents % 100 == 0 ? "$" + String(cents / 100) : String(format: "$%.2f", Double(cents) / 100)
+    func current(at date: Date) -> APICosts? {
+        let stamp = Date(timeIntervalSince1970: asOf)
+        let calendar = Self.utc
+        guard budgetUSD == 100, stamp <= date,
+              calendar.isDate(stamp, equalTo: date, toGranularity: .month),
+              month == String(format: "%04d-%02d", calendar.component(.year, from: stamp),
+                              calendar.component(.month, from: stamp)),
+              spentUSD.range(of: #"^-?[0-9]{1,12}(?:[.][0-9]{1,18})?$"#, options: .regularExpression) != nil,
+              amount != nil else { return nil }
+        return self
     }
 
-    var left: String { usd(remainingCents) }
-    var total: String { usd(totalCents) }
+    private var amount: Decimal? { Decimal(string: spentUSD, locale: Locale(identifier: "en_US_POSIX")) }
+    private func usd(_ value: Decimal) -> String {
+        if value != 0 && abs(value) < Decimal(1) / 100 {
+            return value < 0 ? "-<$0.01" : "<$0.01"
+        }
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = 2
+        f.maximumFractionDigits = 2
+        f.roundingMode = .halfEven
+        return "$" + (f.string(from: NSDecimalNumber(decimal: value)) ?? "—")
+    }
 
-    var expiry: String {
-        String(expires.suffix(5)).replacingOccurrences(of: "-", with: "/") + " 到期"
+    var spent: String { amount.map(usd) ?? "暂无" }
+    var over: Bool { amount.map { $0 > Decimal(budgetUSD) } ?? false }
+    var difference: String {
+        guard let amount else { return "暂无" }
+        return (over ? "超预算 " : "预算剩余 ") + usd(abs(Decimal(budgetUSD) - amount))
     }
 }
 
 struct Snapshot: Codable {
     let collectedAt: TimeInterval?
     let items: [QuotaItem]
-    var grant: APIGrant? = nil
+    var costs: APICosts? = nil
 
     static let empty = Snapshot(collectedAt: nil, items: [])
 

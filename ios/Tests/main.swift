@@ -28,11 +28,16 @@ let noReport = Reading(snapshot: empty, fetched: .now, error: nil)
 precondition(noReport.status == "等待 Mac 上报" && noReport.nextQueryDelay == 900)
 print("Update time and automatic polling OK")
 
-let grantJSON = #"{"collectedAt":1,"items":[],"grant":{"remainingCents":3250,"totalCents":5000,"received":"2026-04-01","expires":"2026-05-01"}}"#
-let grant = try JSONDecoder().decode(Snapshot.self, from: Data(grantJSON.utf8)).grant!
-precondition(grant.fraction == 0.65 && grant.left == "$32.50" && grant.total == "$50")
-precondition(grant.expiry == "05/01 到期" && snapshot.grant == nil)
-print("Optional grant and legacy snapshots OK")
+let costsJSON = #"{"collectedAt":1775001601,"items":[],"costs":{"month":"2026-04","asOf":1775001600,"spentUSD":"108.123456789","budgetUSD":100}}"#
+let costs = try JSONDecoder().decode(Snapshot.self, from: Data(costsJSON.utf8)).costs!
+let april = Date(timeIntervalSince1970: costs.asOf)
+precondition(costs.current(at: april)?.difference == "超预算 $8.12")
+precondition(costs.current(at: april.addingTimeInterval(30*86400)) == nil && snapshot.costs == nil)
+let tiny = APICosts(month: "2026-04", asOf: costs.asOf, spentUSD: "0.001", budgetUSD: 100)
+precondition(tiny.current(at: april)?.spent == "<$0.01" && !tiny.over)
+let regular = APICosts(month: "2026-04", asOf: costs.asOf, spentUSD: "17.23", budgetUSD: 100)
+precondition(regular.difference == "预算剩余 $82.77")
+print("UTC monthly costs, unavailable and over-budget OK")
 
 let first = snapshot.ordered.first!
 let reset = Date(timeIntervalSince1970: first.resetAt!)
