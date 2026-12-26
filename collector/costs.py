@@ -28,6 +28,17 @@ class CostsError(Exception):
     """Only fixed codes may leave the worker."""
 
 
+def monthly_budget():
+    """Keep the user's budget local, separate from the organization costs request."""
+    try:
+        raw = (STATE / 'budget-usd').read_text().strip()
+    except FileNotFoundError:
+        return BUDGET
+    except (OSError, ValueError):
+        return None
+    return int(raw) if re.fullmatch('[1-9][0-9]{0,5}', raw) else None
+
+
 def month(at):
     return datetime.fromtimestamp(at, timezone.utc).strftime('%Y-%m')
 
@@ -280,6 +291,9 @@ def read_costs():
         raise CostsError('costs_response')
     if data['month'] != month(data['asOf']) or data['month'] != month(time.time()):
         raise CostsError('costs_month')
+    data['budgetUSD'] = monthly_budget()
+    if data['budgetUSD'] is None:
+        raise CostsError('costs_unconfigured')
     return data
 
 
@@ -287,10 +301,10 @@ def describe(data):
     with localcontext() as ctx:
         ctx.prec = 42
         amount = Decimal(data['spentUSD'])
-        left = BUDGET - amount
+        left = data['budgetUSD'] - amount
         label = '超预算' if left < 0 else '预算剩余'
         stamp = datetime.fromtimestamp(data['asOf'], timezone.utc).strftime('%Y-%m-%d %H:%M')
-        return f'{stamp} UTC · 已消费 ${amount:f} / 月预算 ${BUDGET} · {label} ${abs(left):f}'
+        return f'{stamp} UTC · 已消费 ${amount:f} / 月预算 ${data["budgetUSD"]} · {label} ${abs(left):f}'
 
 
 if __name__ == '__main__':

@@ -37,6 +37,10 @@ let tiny = APICosts(month: "2026-04", asOf: costs.asOf, spentUSD: "0.001", budge
 precondition(tiny.current(at: april)?.spent == "<$0.01" && !tiny.over)
 let regular = APICosts(month: "2026-04", asOf: costs.asOf, spentUSD: "17.23", budgetUSD: 100)
 precondition(regular.difference == "预算剩余 $82.77")
+let budgetOnly = try JSONDecoder().decode(Snapshot.self, from: Data(#"{"collectedAt":1775001601,"items":[],"budgetUSD":60}"#.utf8))
+precondition(budgetOnly.monthlyBudget == "$60.00" && budgetOnly.costs == nil)
+let custom = APICosts(month: "2026-04", asOf: costs.asOf, spentUSD: "17.23", budgetUSD: 60)
+precondition(custom.current(at: april)?.difference == "预算剩余 $42.77")
 print("UTC monthly costs, unavailable and over-budget OK")
 
 let first = snapshot.ordered.first!

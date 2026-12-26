@@ -17,12 +17,16 @@ def tail_ip(value):
     return str(address)
 
 
+def valid_budget(value):
+    return type(value) is int and 1 <= value <= 999999
+
+
 def valid_costs(costs, collected_at):
     if not isinstance(costs, dict) or set(costs) != {'asOf', 'month', 'spentUSD', 'budgetUSD'}:
         return False
     stamp = costs['asOf']
     return (type(stamp) is int and 0 < stamp <= collected_at
-            and type(costs['budgetUSD']) is int and costs['budgetUSD'] == 100
+            and valid_budget(costs['budgetUSD'])
             and isinstance(costs['spentUSD'], str)
             and re.fullmatch(r'-?[0-9]{1,12}(?:\.[0-9]{1,18})?', costs['spentUSD']) is not None
             and costs['month'] == datetime.fromtimestamp(stamp, timezone.utc).strftime('%Y-%m')
@@ -36,11 +40,14 @@ def valid_snapshot(data):
     def percent(n):
         return n is None or (type(n) in (int, float) and 0 <= n <= 100)
 
-    if (not isinstance(data, dict) or set(data) - {'costs'} != {'collectedAt', 'items'}
+    if (not isinstance(data, dict) or set(data) - {'costs', 'budgetUSD'} != {'collectedAt', 'items'}
             or not timestamp(data['collectedAt']) or not isinstance(data['items'], list)
             or len(data['items']) > MAX_ITEMS):
         return False
     if 'costs' in data and not valid_costs(data['costs'], data['collectedAt']):
+        return False
+    if 'budgetUSD' in data and (not valid_budget(data['budgetUSD']) or
+                                ('costs' in data and data['costs']['budgetUSD'] != data['budgetUSD'])):
         return False
     seen = set()
     for item in data['items']:

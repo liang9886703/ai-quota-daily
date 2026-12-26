@@ -170,6 +170,10 @@ class RelayTests(unittest.TestCase):
     def test_month_rollover_drops_only_costs(self):
         self.start()
         data = example()
+        data['budgetUSD'] = 60
+        live.publish(*self.server.server_address, data)
+        self.assertEqual(json.loads(self.request()[1]), data)
+        data['budgetUSD'] = 100
         data.update(collectedAt=1775001610, costs=dict(month='2026-04', asOf=1775001605,
                                                       spentUSD='103.45', budgetUSD=100))
         live.publish(*self.server.server_address, data)
@@ -178,6 +182,7 @@ class RelayTests(unittest.TestCase):
         with patch('quota_server.time.time', return_value=1775001600 + 30*86400):
             result = json.loads(self.request()[1])
             self.assertNotIn('costs', result)
+            self.assertEqual(result['budgetUSD'], 100)
             self.assertEqual(result['items'], data['items'])
 
     def test_upload_and_restart(self):

@@ -49,7 +49,7 @@ struct APICosts: Codable {
     func current(at date: Date) -> APICosts? {
         let stamp = Date(timeIntervalSince1970: asOf)
         let calendar = Self.utc
-        guard budgetUSD == 100, stamp <= date,
+        guard (1...999999).contains(budgetUSD), stamp <= date,
               calendar.isDate(stamp, equalTo: date, toGranularity: .month),
               month == String(format: "%04d-%02d", calendar.component(.year, from: stamp),
                               calendar.component(.month, from: stamp)),
@@ -84,6 +84,25 @@ struct Snapshot: Codable {
     let collectedAt: TimeInterval?
     let items: [QuotaItem]
     var costs: APICosts? = nil
+    var budgetUSD: Int? = nil
+
+    // Earlier relays only accept the old fixed budget in costs. Prefer the
+    // local build setting on that protocol, until a top-level budget arrives.
+    private var effectiveBudget: Int? {
+        budgetUSD ?? Int(QuotaAPI.setting("QuotaBudgetUSD")) ?? costs?.budgetUSD
+    }
+
+    func currentCosts(at date: Date) -> APICosts? {
+        guard let c = costs, let dollars = effectiveBudget else { return nil }
+        return APICosts(month: c.month, asOf: c.asOf, spentUSD: c.spentUSD,
+                        budgetUSD: dollars).current(at: date)
+    }
+
+    var monthlyBudget: String {
+        guard let dollars = effectiveBudget,
+              (1...999999).contains(dollars) else { return "—" }
+        return "$\(dollars).00"
+    }
 
     static let empty = Snapshot(collectedAt: nil, items: [])
 

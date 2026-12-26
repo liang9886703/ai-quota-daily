@@ -27,7 +27,7 @@ import quota_common
 import quotacheck_engine as quota_snapshot
 from quota_snapshot import STATE
 from quota_wire import PORT, tail_ip
-from outputs.relay import publish, publish_ssh, snapshot
+from outputs.relay import legacy_payload, publish, publish_ssh, snapshot
 
 INTERVAL = 300
 
@@ -42,7 +42,8 @@ def collect(state, *, local_widget=False):
         try:
             from render_quota import render_report
             render_report(WEB / 'quota-widget.html', report, state / 'QuotaCheck.html',
-                          private_costs=payload.get('costs'), private='openai_api' in quota.PROVIDERS)
+                          private_costs=payload.get('costs'), private='openai_api' in quota.PROVIDERS,
+                          private_budget=payload.get('budgetUSD'))
         except Exception as error:
             print('Local widget failed:', type(error).__name__, flush=True)
     return payload
@@ -232,6 +233,8 @@ def main(argv=None, *, drive=None):
         return 1
     failed = 0
     try:
+        if (STATE / 'Costs/legacy-relay').is_file():
+            data = legacy_payload(data)
         if args.ssh:
             publish_ssh(args.ssh, args.identity, data)
         elif args.server:

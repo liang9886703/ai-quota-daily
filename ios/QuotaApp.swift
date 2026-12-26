@@ -25,7 +25,7 @@ private struct Home: View {
                 } footer: {
                     VStack(alignment: .leading) {
                         Text("周额度重置时间以北京时间显示。API 预算按 UTC 自然月统计，每月 1 日北京时间 08:00 切换。")
-                        if reading.error == nil, let cost = reading.snapshot.costs?.current(at: .now) {
+                        if reading.error == nil, let cost = reading.snapshot.currentCosts(at: .now) {
                             Text("API 已消费 $" + cost.spentUSD + " · 查询截至 " +
                                  Reading.clock(cost.asOf, format: "MM/dd HH:mm") + " 北京时间")
                         }

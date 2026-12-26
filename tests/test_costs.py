@@ -136,6 +136,15 @@ class CostTests(unittest.TestCase):
             self.assertTrue(api_plugin.PROVIDER.enabled())
             run.return_value = subprocess.CompletedProcess([], 0, json.dumps(page(APRIL, [1.234, -0.01])).encode())
             self.assertEqual(quota.query('openai_api')[0]['costs'], amount('1.224'))
+            (costs.STATE/'budget-usd').write_text('60\n')
+            summary = costs.read_costs()
+            self.assertEqual(summary['budgetUSD'], 60)
+            self.assertIn('预算剩余 $58.776', costs.describe(summary))
+            self.assertEqual(render_quota.budget_row(summary)['percent'], 2.04)
+            self.assertEqual(live_quota.snapshot({'openai_api': []}, NOW)['budgetUSD'], 60)
+            (costs.STATE/'budget-usd').write_text('0')
+            self.assertIsNone(costs.monthly_budget())
+            (costs.STATE/'budget-usd').unlink()
             args = run.call_args.args[0]
             self.assertEqual(args[:4], [str(costs.SCLI), 'openai', 'admin', 'GET'])
             self.assertEqual(args[4], f'organization/costs?start_time={APRIL}&end_time={NOW}&bucket_width=1d&limit=31')
@@ -213,7 +222,13 @@ class CostTests(unittest.TestCase):
         data = live_quota.snapshot({'openai_api':[dict(costs=amount())]}, NOW)
         self.assertTrue(valid_snapshot(data))
         self.assertEqual(data['costs'], amount())
-        for bad in [dict(extra=1), dict(spentUSD=2), dict(month='2026-03'), dict(budgetUSD=200),
+        self.assertFalse(valid_snapshot(dict(data, budgetUSD=55)))
+        custom = dict(data, budgetUSD=60, costs=dict(data['costs'], budgetUSD=60))
+        legacy = live_quota.legacy_payload(custom)
+        self.assertNotIn('budgetUSD', legacy)
+        self.assertEqual(legacy['costs'], data['costs'])
+        self.assertEqual(custom['costs']['budgetUSD'], 60)
+        for bad in [dict(extra=1), dict(spentUSD=2), dict(month='2026-03'), dict(budgetUSD=0),
                     dict(asOf=NOW+10), dict(spentUSD='nan')]:
             self.assertFalse(valid_snapshot(dict(data, costs=dict(amount(),**bad))))
         self.assertNotIn('costs', live_quota.snapshot({'openai_api':[dict(costs=amount())]},APRIL+30*DAY))

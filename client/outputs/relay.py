@@ -5,6 +5,7 @@ from datetime import datetime
 from http.client import HTTPConnection, HTTPException
 
 import quota
+import costs
 from quota_common import window_kind
 from quota_wire import PATH, UPLOAD_SOCKET, valid_costs, valid_snapshot
 
@@ -17,6 +18,11 @@ def snapshot(results, collected_at):
         if plugin.kind == 'spent':
             if len(rows) == 1 and valid_costs(rows[0].get('costs'), collected_at):
                 data['costs'] = rows[0]['costs']
+                data['budgetUSD'] = data['costs']['budgetUSD']
+            elif key == 'openai_api':
+                budget = costs.monthly_budget()
+                if budget is not None:
+                    data['budgetUSD'] = budget
             continue
         for sub in plugin.subscriptions:
             item = dict(id=sub.id, name=sub.name, color=sub.color, week=None,
@@ -37,6 +43,14 @@ def snapshot(results, collected_at):
                     item['current'] = value
     data['items'] = [item for _, item in sorted(items, key=lambda pair: pair[0])]
     return data
+
+
+def legacy_payload(data):
+    """The original relay accepts only the fixed budget. The app uses its local setting."""
+    out = {k: v for k, v in data.items() if k != 'budgetUSD'}
+    if 'costs' in out:
+        out['costs'] = dict(out['costs'], budgetUSD=100)
+    return out
 
 
 def publish(host, port, data):

@@ -20,7 +20,7 @@
 - **外圈**表示本周剩余额度，浅色内圈表示 5 小时剩余。来源未提供 5 小时窗口时只画外圈。
 - **圈内倒计时**显示距周额度重置还有多久，例如 `3d 4h`。名称下方显示重置日期和时刻（北京时间）。不足一小时显示 `<1h`，已过重置时间显示「待刷新」。手机随组件刷新，网页日报按快照采集时间计算。未知时间排在最后。
 - **Gemini Web** 的周剩余为 66%，当前窗口剩余为 82%。两项数值均可在网页上悬停查看。`0%` 表示已用尽，缺失值不按零处理。
-- **私有 API 月预算**固定为 100 美元。显示本月已消费和预算剩余，超支则显示超预算金额。没有可靠数据时显示「消费暂无」。
+- **私有 API 月预算**可在 Mac 设置，默认 100 美元。显示本月已消费和预算剩余，超支则显示超预算金额。没有可靠数据时显示「消费暂无」。
 
 ## 选一种用法
 
@@ -75,7 +75,7 @@ umask 077
 
 用 [Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) 读取指定组织的费用。每次固定查询区间从 UTC 月初到查询时刻，左闭右开，日桶 `1d`，固定任务按 `next_page` 翻页。十进制累加 `amount.value`，保留带符号的调整，忽略 `list_amount`。显示的时间是查询截止时间，官方费用记录可能延迟。
 
-- 每月 1 日北京时间 **08:00** 切换 UTC 月。北京时间 1 日 06:30 的采集仍属上一个 UTC 月，与本地自然月、个人账单日可能不同。100 美元是自定预算。剩余值等于预算减消费，不代表可用资金或平台硬限额。
+- 每月 1 日北京时间 **08:00** 切换 UTC 月。北京时间 1 日 06:30 的采集仍属上一个 UTC 月，与本地自然月、个人账单日可能不同。在 `~/Library/Application Support/QuotaCheck/Costs/budget-usd` 写入以美元为单位的正整数（范围 1 到 999999），下一轮生效。缺省值为 100。配置无效时不显示金额。剩余值等于预算减消费，不代表可用资金或平台硬限额。
 - [组织报告权限](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs)需要目标组织的 Admin API key 和 Usage API 读取权限。旧网页登录状态和普通项目密钥都不能启用这个来源。
 
 两种本机入口任选一种，默认都关闭。不要同时配置 `scli` 和 `task`。采集进程不读取密钥，任一入口失败都不会尝试另一入口。
@@ -148,7 +148,7 @@ Mac 采集器 ──每 5 分钟经 SSH 上报──▶ Linux 内存服务 ◀�
 
 `collectedAt` 和 `resetAt` 使用 Unix 秒。`items` 含 `codex`、`claude`、`grok`、`antigravity` 和 `web`。每项只传 `id`、周剩余 `week`、周重置时间 `resetAt`、5 小时剩余 `fiveHour` 和网页当前剩余 `current`。百分比范围为 0–100，未知值为 `null`。
 
-可选的顶层 `costs` 只含 `month`（UTC 年月）、`asOf`（查询截止 Unix 秒）、`spentUSD`（十进制字符串）和 `budgetUSD`（100）。缺失、失败或跨月时不沿用历史消费。
+可选的顶层 `costs` 只含 `month`（UTC 年月）、`asOf`（查询截止 Unix 秒）、`spentUSD`（十进制字符串）和 `budgetUSD`（整数美元）。新版私有接口另有顶层 `budgetUSD`，没有费用明细时也能单独展示预算。缺失、失败或跨月时不沿用历史消费。
 
 ### Mac 通过 Tailscale 上报
 

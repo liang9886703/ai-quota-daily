@@ -18,6 +18,8 @@
 	<string>1</string>
 	<key>QuotaIP</key>
 	<string>$(QUOTA_IP)</string>
+	<key>QuotaBudgetUSD</key>
+	<string>$(QUOTA_BUDGET_USD)</string>
 	<key>QuotaGroup</key>
 	<string>$(QUOTA_GROUP)</string>
 	<key>CFBundlePackageType</key>

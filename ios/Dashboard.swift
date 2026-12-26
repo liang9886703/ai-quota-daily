@@ -63,11 +63,12 @@ private struct Dial: View {
 
 private struct BudgetRow: View {
     let costs: APICosts?
+    let budget: String
 
     var body: some View {
         HStack(spacing: 4) {
             Text("API · UTC 月").foregroundStyle(.secondary)
-            Text(costs.map { "已消费 " + $0.spent + " / 月预算 $100" } ?? "消费暂无 / 月预算 $100")
+            Text((costs.map { "已消费 " + $0.spent } ?? "消费暂无") + " / 月预算 " + budget)
             Spacer(minLength: 1)
             Text(costs?.difference ?? "—")
                 .foregroundStyle(costs?.over == true ? Color.orange : Color.secondary)
@@ -112,7 +113,8 @@ struct Dashboard: View {
                     }
                 }
                 Divider()
-                BudgetRow(costs: reading.error == nil ? reading.snapshot.costs?.current(at: date) : nil)
+                BudgetRow(costs: reading.error == nil ? reading.snapshot.currentCosts(at: date) : nil,
+                          budget: reading.snapshot.monthlyBudget)
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)

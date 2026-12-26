@@ -63,14 +63,15 @@ def budget_row(costs):
     with localcontext() as ctx:
         ctx.prec = 42
         spent = Decimal(costs['spentUSD'])
-        delta = Decimal(100) - spent
+        budget = Decimal(costs['budgetUSD'])
+        delta = budget - spent
         def money(value):
             if 0 < abs(value) < Decimal('0.01'):
                 return ('-' if value < 0 else '') + '<$0.01'
             return f'${value:.2f}'
         return dict(month=costs['month'], asOf=costs['asOf'], exact=costs['spentUSD'],
                     spent=money(spent), difference=money(abs(delta)), over=delta < 0,
-                    percent=float(min(100, max(0, spent))))
+                    percent=float(min(100, max(0, spent * 100 / budget))))
 
 
 def snapshot(report):
@@ -154,10 +155,11 @@ def render(template, source, output=None, expected_date=None):
     return render_report(template, report, target)
 
 
-def render_report(template, report, target, *, private=False, private_costs=None):
+def render_report(template, report, target, *, private=False, private_costs=None, private_budget=None):
     """Render a supplied report without querying providers."""
     data = snapshot(report)
     if private:
+        data['budgetUSD'] = private_costs['budgetUSD'] if private_costs else private_budget
         data['budget'] = budget_row(private_costs) if private_costs else None
     html = template.read_text(encoding='utf-8')
     if html.count(MARKER) != 1:
