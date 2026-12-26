@@ -73,11 +73,15 @@ umask 077
 
 ### 可选的 OpenAI API 月消费
 
-用 [Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) 读取指定组织的费用。每次固定查询区间从 UTC 月初到查询时刻，左闭右开，日桶 `1d`，按 `next_page` 翻页。十进制累加 `amount.value`，保留带符号的调整，忽略 `list_amount`。显示的时间是查询截止时间，官方费用记录可能延迟。
+用 [Costs API](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs) 读取指定组织的费用。每次固定查询区间从 UTC 月初到查询时刻，左闭右开，日桶 `1d`，固定任务按 `next_page` 翻页。十进制累加 `amount.value`，保留带符号的调整，忽略 `list_amount`。显示的时间是查询截止时间，官方费用记录可能延迟。
 
 - 每月 1 日北京时间 **08:00** 切换 UTC 月。北京时间 1 日 06:30 的采集仍属上一个 UTC 月，与本地自然月、个人账单日可能不同。100 美元是自定预算。剩余值等于预算减消费，不代表可用资金或平台硬限额。
 - [组织报告权限](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs)需要目标组织的 Admin API key 和 Usage API 读取权限。旧网页登录状态和普通项目密钥都不能启用这个来源。
-- 仅在已有授权的固定任务中执行独立的 [费用读取程序](collector/costs.py)。固定命令使用 `/usr/bin/python3 -IS` 和经审核的脚本绝对路径。只将目标组织的 Admin key 对应的 Secret UUID 映射为 `OPENAI_ADMIN_KEY`。无需 Project key 或组织 ID。分页响应若标明不同组织，整次查询作废。不要向采集主进程、浏览器、SSH 子进程、plist 或仓库传递密钥。
+
+两种本机入口任选一种，默认都关闭。不要同时配置 `scli` 和 `task`。采集进程不读取密钥，任一入口失败都不会尝试另一入口。
+
+- **scli**　在本机安装并授权 `~/.local/bin/scli` 后，用 `scli check openai admin` 验证注入。在 `~/Library/Application Support/QuotaCheck/Costs/`（0700）创建名为 `scli` 的空文件（0600）以启用，移走该文件即可停用。首次启用或更新 scli 后，重新运行原安装命令。安装器将已授权的用户端程序复制到 `runtime/bin/scli`（0700），避免后台访问文稿目录中的软链接目标。不会复制凭据或修改系统授权。仅子进程执行 `scli openai admin GET organization/costs?…`。请求 31 个日桶，覆盖一个 UTC 月。由于该入口不返回组织响应头，如遇分页，整次查询作废。自动采集启用后，费用会随私有快照发往已配置的手机中转。
+- **固定任务**　在已有授权的固定任务中执行独立的 [费用读取程序](collector/costs.py)。固定命令使用 `/usr/bin/python3 -IS` 和经审核的脚本绝对路径。只将目标组织的 Admin key 对应的 Secret UUID 映射为 `OPENAI_ADMIN_KEY`。无需 Project key 或组织 ID。分页响应若标明不同组织，整次查询作废。不要向采集主进程、浏览器、SSH 子进程、plist 或仓库传递密钥。
 - 本机适配器调用 `~/.codex/skills/agent-use-secrets/scripts/run.py`，仅传固定任务名。管理员将审核后的脚本装到 `/usr/local/libexec/agent-bws/<任务名>.py`，以独立非管理员用户执行，策略的 `args` 只固定一个字符串，即采集用户的十进制 UID。只允许该用户调用这个固定任务。授权完成后，在采集用户的 `~/Library/Application Support/QuotaCheck/Costs/` 下写入非敏感的 `worker-uid`（执行用户的十进制 UID），最后写入 `task`（已授权任务名），目录 0700，文件 0600。通过临时 Unix 套接字互验用户身份，只回传汇总或固定错误码。未配置时，自动任务只查询四个原有来源。移走任务名文件可停用，常驻进程需要重启。
 - 用 `./collector/quota.command api` 单独验证，不触发上报。仅显示汇总或固定错误码。`costs_unconfigured` 检查任务配置和注入，`costs_wrapper` 检查授权与运行用户，`costs_auth` 检查只读权限，`costs_org` 检查组织匹配，`costs_empty` 表示尚无费用记录。无记录、权限不足、币种异常、缺页或解析失败均显示暂无。只有接口明确返回有效零费用才显示零。
 - 只在私有本机组件和认证手机通道显示金额。通用 HTML 渲染不带费用。不要分享本机完整 JSON、私有 HTML 或设备缓存。升级与回滚见 [部署说明](DEPLOY.md#3-配置受限-ssh-上传)。

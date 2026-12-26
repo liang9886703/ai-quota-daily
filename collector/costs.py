@@ -1,4 +1,4 @@
-"""Private organization costs. Only the fixed, isolated worker receives an Admin key."""
+"""Private organization costs via a fixed worker or an explicitly enabled scli."""
 import fcntl
 import json
 import os
@@ -16,6 +16,8 @@ from urllib.parse import urlencode
 
 STATE = Path.home() / 'Library/Application Support/QuotaCheck/Costs'
 RUNNER = Path.home() / '.codex/skills/agent-use-secrets/scripts/run.py'
+HERE = Path(__file__).resolve().parent
+SCLI = HERE / 'bin/scli' if HERE == STATE.parent / 'runtime' else Path.home() / '.local/bin/scli'
 BUDGET = 100
 DAY = 86400
 ERRORS = {'costs_auth', 'costs_org', 'costs_response', 'costs_network', 'costs_empty',
@@ -209,18 +211,58 @@ def exchange(task, worker_uid):
             os.unlink(path)
 
 
-def read_costs():
-    """Use the authorized wrapper only. No ambient API keys or browser fallback."""
+def scli_page(params):
+    """Single organization, ungrouped, at most 31 daily buckets. Never log either stream."""
+    if not SCLI.is_file():
+        raise CostsError('costs_unconfigured')
     try:
-        task = (STATE / 'task').read_text().strip()
-        if not re.fullmatch('[a-z][a-z0-9_-]{0,39}', task) or task == 'check' or not RUNNER.is_file():
+        job = subprocess.run(
+            [str(SCLI), 'openai', 'admin', 'GET', 'organization/costs?' + urlencode(params)],
+            env={'HOME': str(Path.home()), 'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'},
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=190)
+    except subprocess.TimeoutExpired:
+        raise CostsError('costs_network') from None
+    if job.returncode:
+        status = job.stderr.partition(b'\n')[0]
+        if status in (b'HTTP 401', b'HTTP 403'):
+            raise CostsError('costs_auth')
+        if status == b'HTTP 429':
+            raise CostsError('costs_rate_limit')
+        if status.startswith((b'HTTP ', b'scli: ')):
+            raise CostsError('costs_network')
+        raise CostsError('costs_wrapper')
+    if len(job.stdout) > 2_000_000:
+        raise CostsError('costs_response')
+    page = json.loads(job.stdout, parse_float=Decimal)
+    # scli does not expose organization headers. Never mix pages across invocations.
+    if not isinstance(page, dict) or page.get('has_more') is not False:
+        raise CostsError('costs_response')
+    return page
+
+
+def configured_costs():
+    if (STATE / 'scli').is_file():
+        if (STATE / 'task').exists() or (STATE / 'scli').stat().st_size:
             raise CostsError('costs_unconfigured')
+        try:
+            return aggregate(int(time.time()), scli_page)
+        except (ArithmeticError, TypeError, ValueError, AttributeError, KeyError, RecursionError):
+            raise CostsError('costs_response') from None
+    task = (STATE / 'task').read_text().strip()
+    if not re.fullmatch('[a-z][a-z0-9_-]{0,39}', task) or task == 'check' or not RUNNER.is_file():
+        raise CostsError('costs_unconfigured')
+    uid = int((STATE / 'worker-uid').read_text().strip())
+    if uid <= 0 or uid == os.getuid():
+        raise CostsError('costs_unconfigured')
+    return exchange(task, uid)
+
+
+def read_costs():
+    """Never switch credential sources implicitly or fall back to a browser."""
+    try:
         with (STATE / 'lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            uid = int((STATE / 'worker-uid').read_text().strip())
-            if uid <= 0 or uid == os.getuid():
-                raise CostsError('costs_unconfigured')
-            data = exchange(task, uid)
+            data = configured_costs()
     except FileNotFoundError:
         raise CostsError('costs_unconfigured') from None
     except (OSError, subprocess.SubprocessError, ValueError):

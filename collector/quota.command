@@ -61,7 +61,8 @@ def main(args):
                     print(f"  {row['label']}　{row['percent']:g}%{suffix}", flush=True)
             except QueryError as error:
                 failed = True
-                print(f'  暂无（{error}）', flush=True)
+                detail = ' · 本月尚无费用明细，金额未知' if str(error) == 'costs_empty' else ''
+                print(f'  暂无（{error}）{detail}', flush=True)
     return int(failed and args == ['api'])
 
 

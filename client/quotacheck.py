@@ -122,6 +122,14 @@ def install(args, *, drive=None):
         shutil.copytree(COLLECTOR / 'providers', stage / 'runtime/providers',
                         ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copy2(quota.CONFIG, stage / 'runtime/config.json')
+        if 'openai_api' in quota.PROVIDERS and (folder / 'Costs/scli').is_file():
+            # launchd may not read a symlink into Documents. Stage only the CLI, never its credentials.
+            source_cli = Path.home() / '.local/bin/scli'
+            if not source_cli.is_file() or not os.access(source_cli, os.X_OK):
+                raise SystemExit('Install scli before enabling API costs')
+            target_cli = stage / 'runtime/bin/scli'
+            shutil.copyfile(source_cli, target_cli)
+            target_cli.chmod(0o700)
         if drive:
             script, config = drive
             shutil.copy2(script, stage / 'runtime/daily_quota.py')

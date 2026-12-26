@@ -111,6 +111,24 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(path.with_name('quota_wire.py').read_bytes(),
                              (live.SERVER / 'quota_wire.py').read_bytes())
             self.assertEqual(run.call_args.args[0][1], 'bootstrap')
+            installed = path.parent / 'bin/scli'
+            self.assertFalse(installed.exists())
+            marker = live.STATE / 'Costs/scli'
+            marker.parent.mkdir()
+            marker.touch()
+            with self.assertRaisesRegex(SystemExit, 'Install scli'):
+                live.main()
+            self.assertTrue(path.is_file())
+            src = Path(temp) / 'frontend'
+            src.write_text('#!/bin/sh\nexit 0\n')
+            src.chmod(0o755)
+            link = Path(temp) / '.local/bin/scli'
+            link.parent.mkdir(parents=True)
+            link.symlink_to(src)
+            self.assertEqual(live.main(), 0)
+            self.assertFalse(installed.is_symlink())
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(installed.read_bytes(), src.read_bytes())
 
 
 class RelayTests(unittest.TestCase):

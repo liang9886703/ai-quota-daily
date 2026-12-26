@@ -125,6 +125,45 @@ class CostTests(unittest.TestCase):
             fetch.return_value = dict(object='page',data=[None],has_more=False)
             self.assertEqual(costs.worker(), {'error':'costs_response'})
 
+    def test_scli_explicit_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(costs, 'STATE', Path(tmp)), \
+                patch.object(costs, 'SCLI', Path(tmp)/'bin-scli'), patch.object(costs.time,'time',return_value=NOW), \
+                patch.object(costs.subprocess, 'run') as run, patch.object(costs, 'exchange') as legacy:
+            costs.SCLI.touch()
+            self.assertFalse(api_plugin.PROVIDER.enabled())
+            marker = costs.STATE/'scli'
+            marker.touch()
+            self.assertTrue(api_plugin.PROVIDER.enabled())
+            run.return_value = subprocess.CompletedProcess([], 0, json.dumps(page(APRIL, [1.234, -0.01])).encode())
+            self.assertEqual(quota.query('openai_api')[0]['costs'], amount('1.224'))
+            args = run.call_args.args[0]
+            self.assertEqual(args[:4], [str(costs.SCLI), 'openai', 'admin', 'GET'])
+            self.assertEqual(args[4], f'organization/costs?start_time={APRIL}&end_time={NOW}&bucket_width=1d&limit=31')
+            self.assertEqual(set(run.call_args.kwargs['env']), {'HOME', 'PATH'})
+            self.assertTrue(run.call_args.kwargs['capture_output'])
+            run.return_value.stdout = json.dumps(page(APRIL, [0])).encode()
+            self.assertEqual(costs.read_costs(), amount('0'))
+            for data, code in [(page(APRIL, []), 'costs_empty'), (page(APRIL, [1], 'cursor'), 'costs_response'),
+                               (dict(data=[]), 'costs_response')]:
+                run.return_value.stdout = json.dumps(data).encode()
+                with self.assertRaisesRegex(quota.QueryError, '^' + code + '$'):
+                    quota.query('openai_api')
+            for error, code in [(b'HTTP 403', 'costs_auth'), (b'HTTP 429', 'costs_rate_limit'),
+                                (b'HTTP 502', 'costs_network'), (b'internal', 'costs_wrapper')]:
+                run.return_value = subprocess.CompletedProcess([], 1, b'private', error+b'\nprivate')
+                with self.assertRaisesRegex(quota.QueryError, '^' + code + '$'):
+                    quota.query('openai_api')
+            run.reset_mock()
+            marker.write_text('unexpected')
+            with self.assertRaisesRegex(costs.CostsError, 'costs_unconfigured'):
+                costs.read_costs()
+            marker.write_text('')
+            (costs.STATE/'task').write_text('fixture-costs')
+            with self.assertRaisesRegex(costs.CostsError, 'costs_unconfigured'):
+                costs.read_costs()
+            run.assert_not_called()
+            legacy.assert_not_called()
+
     def test_real_cli_with_missing_task(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = subprocess.run([str(ROOT/'collector/quota.command'), 'api'],

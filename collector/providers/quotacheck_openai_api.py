@@ -17,4 +17,5 @@ def validate(rows, stamp):
 
 PROVIDER = QuotaProvider(
     'openai_costs', 'spent', openai_api, (),
-    enabled=lambda: (costs.STATE / 'task').is_file(), private=True, validate=validate)
+    enabled=lambda: any((costs.STATE / name).is_file() for name in ('task', 'scli')),
+    private=True, validate=validate)

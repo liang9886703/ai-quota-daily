@@ -97,13 +97,21 @@ class SourceTests(unittest.TestCase):
 class SnapshotTests(unittest.TestCase):
     def test_snapshot_without_external_state(self):
         now = datetime(2026, 12, 20, 9, tzinfo=quota.TZ)
-        with patch.object(snapshot, 'query', return_value=[quota.window('每周', 0, 'remaining')]):
+        def fixture(key):
+            if key == 'openai_api':
+                return [dict(costs=dict(month='2026-12', asOf=int(now.timestamp()),
+                                        spentUSD='1.25', budgetUSD=100))]
+            return [quota.window('每周', 0, 'remaining')]
+
+        with patch.dict(quota.SOURCES, openai_api=('openai_costs', 'spent')), \
+                patch.object(snapshot, 'query', side_effect=fixture):
             data = json.loads(snapshot.encode(snapshot.collect(now=now)))
         self.assertEqual(data['date'], '2026-12-20')
         self.assertEqual(data['schema_version'], 2)
         self.assertEqual(data['status'], 'complete')
         self.assertEqual(data['results']['codex']['windows'][0]['remaining_percent'], 0)
-        self.assertEqual(set(data['results']), set(quota.SOURCES))
+        self.assertEqual(set(data['results']), set(quota.SOURCES) | {'openai_api'})
+        self.assertTrue(data['results']['openai_api']['private'])
 
 
 if __name__ == '__main__':
